@@ -42,8 +42,10 @@ export interface ResumeWorkEntry {
 
 export interface ResumeEducationEntry {
   institution?: string;
-  /** Degree, e.g. "B.Des". */
+  /** Degree, e.g. "Bachelor of Design (B.Des)". */
   studyType?: string;
+  /** Field of study, e.g. "Visual Communication Design". */
+  area?: string;
   startDate?: string;
   endDate?: string;
   summary?: string;
@@ -87,9 +89,18 @@ export interface ResumeVolunteerEntry {
   summary?: string;
 }
 
-/** Where the resume data came from and when it last changed. */
+export interface ResumePublication {
+  name?: string;
+  publisher?: string;
+  releaseDate?: string;
+  url?: string;
+  /** Free text, e.g. the author list. */
+  summary?: string;
+}
+
+/** Where the resume data last came from and when it last changed. */
 export interface ResumeMeta {
-  source: 'linkedin-api' | 'linkedin-export';
+  source: 'linkedin-api' | 'linkedin-export' | 'linkedin-pdf' | 'manual';
   /** ISO timestamp of the last sync that changed the content. */
   lastModified: string;
 }
@@ -104,5 +115,7 @@ export interface ResumeData {
   certificates: ResumeCertificate[];
   awards: ResumeAward[];
   volunteer: ResumeVolunteerEntry[];
+  /** Optional: not every source provides publications. */
+  publications?: ResumePublication[];
   meta: ResumeMeta;
 }

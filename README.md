@@ -22,16 +22,18 @@ You can start editing the page by modifying `pages/index.tsx` which recieves the
 
 ## Resume from LinkedIn (`content/resume.json`)
 
-`lib/resume.ts` reads `content/resume.json` (a subset of the [JSON Resume](https://jsonresume.org/schema) format, typed in `lib/resume-types.ts`) and passes it to the page as `resume`. Generate it with the sync script, which runs **locally only**:
+`lib/resume.ts` reads `content/resume.json` (a subset of the [JSON Resume](https://jsonresume.org/schema) format, typed in `lib/resume-types.ts`) and passes it to the page as `resume`.
+
+**`content/resume.json` is the source of truth**: edit it by hand (e.g. add publications or reword a summary). The sync script only *proposes* changes from LinkedIn, and you accept or skip each one. It runs **locally only**:
 
 ```bash
-# From LinkedIn's official "Download your data" archive (unzipped, kept outside the repo)
-npm run linkedin:sync -- --from-export ~/Downloads/linkedin-export
+# Recommended: LinkedIn profile → "More"/"Resources" → "Save to PDF"
+npm run linkedin:sync -- --from-pdf ~/Downloads/Profile.pdf
 
-# Or through LinkedIn's Member Data Portability API (EEA/Switzerland members only)
-npm run linkedin:sync
+# Alternative: the full "Download your data" archive (unzipped, outside the repo)
+npm run linkedin:sync -- --from-export ~/Downloads/linkedin-export
 ```
 
-API mode needs a LinkedIn developer app with the *Member Data Portability API (Member)* product, the redirect URL `http://localhost:8787/callback`, and `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` in `.env.local`. Tokens last 60 days and aren't stored. You approve access in the browser on each run, so nothing LinkedIn-related is ever deployed.
+The first run creates the file. Later runs list the differences (`--report` lists only; `--accept-all` takes all) and ask about each one: `y` accept, `n` skip, `a` accept all remaining, `q` stop. Hand-added fields are never cleared. Entries are only proposed for removal in sections the source fully covers: the PDF covers work, education and languages; its skills are only LinkedIn's "Top Skills".
 
-Only resume sections are read (profile, positions, education, skills, languages, projects, certifications, honors, volunteering); email, phone, address and birth date are never copied. Add `--save-raw` to dump the raw records to the git-ignored `.linkedin-cache/` for debugging. Review `git diff` before committing the result.
+The PDF parser (`scripts/linkedin/linkedin-pdf-reader.ts`) depends on LinkedIn's current PDF layout (two columns, font sizes per line type); adjust its constants if LinkedIn changes the template. Email addresses and phone numbers are never imported. A DMA API mode also exists (`npm run linkedin:sync` with `LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET`) but LinkedIn only offers it to some EEA accounts.

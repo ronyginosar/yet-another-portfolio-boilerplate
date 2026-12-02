@@ -1,26 +1,35 @@
 /**
  * LinkedIn → content/resume.json sync.
  *
+ * `content/resume.json` is the source of truth. Each run imports LinkedIn data,
+ * lists how it differs from the current file, and lets you accept or skip each
+ * difference. Nothing is overwritten without your say.
+ *
  * Usage:
- *   npm run linkedin:sync                                   # via the API (EEA/CH members)
- *   npm run linkedin:sync -- --from-export ~/Downloads/x    # via the "Download your data" archive
+ *   npm run linkedin:sync -- --from-pdf ~/Downloads/Profile.pdf      # profile "Save to PDF" (recommended)
+ *   npm run linkedin:sync -- --from-export ~/Downloads/linkedin-export # "Download your data" archive
+ *   npm run linkedin:sync                                            # DMA API (blocked for now)
  *
  * Options:
- *   --from-export <dir>  Read the unzipped export archive instead of calling the API.
- *   --out <file>         Output path (default: content/resume.json).
- *   --save-raw           Also write raw LinkedIn records to .linkedin-cache/ (git-ignored)
- *                        to inspect field names. Contains personal data — keep it local.
+ *   --report       Only list the differences; change nothing.
+ *   --accept-all   Accept every difference without asking.
+ *   --out <file>   Resume file (default: content/resume.json).
+ *   --save-raw     Also write the raw import to .linkedin-cache/ (git-ignored;
+ *                  contains personal data — keep it local).
  *
- * API mode needs LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in .env.local.
- * Runs on your machine only. Review the git diff, then commit; Vercel redeploys.
+ * Without a terminal to ask in (e.g. in CI) it behaves like --report.
+ * After accepting, review `git diff`, then commit; Vercel redeploys.
  */
 import { promises as fileSystem } from 'fs';
 import path from 'path';
+import { createInterface } from 'readline/promises';
 import { parseArgs } from 'util';
 import type { ResumeData, ResumeMeta } from '../../lib/resume-types';
 import { authorizeWithLinkedIn, fetchLinkedInSnapshot } from './linkedin-api-client';
 import { LinkedInRecordsByDomain, RESUME_DOMAINS } from './linkedin-domains';
 import { readLinkedInExport } from './linkedin-export-reader';
+import { ImportedResume, readLinkedInPdf } from './linkedin-pdf-reader';
+import { COMPLETE_SECTIONS_BY_SOURCE, findResumeChanges, ResumeChange } from './resume-changes';
 import { toJsonResume } from './to-json-resume';
 
 const DEFAULT_OUTPUT_PATH = path.join('content', 'resume.json');
@@ -28,22 +37,17 @@ const RAW_CACHE_DIRECTORY = '.linkedin-cache';
 const DEFAULT_SCOPE = 'r_dma_portability_self_serve';
 const DEFAULT_CALLBACK_PORT = 8787;
 
-/** Reads a required environment variable or exits with a helpful message. */
+type ImportSource = keyof typeof COMPLETE_SECTIONS_BY_SOURCE;
+
+/** Reads a required environment variable or fails with a helpful message. */
 const requireEnvironmentVariable = (variableName: string): string => {
   const value = process.env[variableName];
-  if (!value) {
-    throw new Error(`${variableName} is not set. Add it to .env.local (see SETUP.md).`);
-  }
+  if (!value) throw new Error(`${variableName} is not set. Add it to .env.local (see SETUP.md).`);
   return value;
 };
 
-/** Loads resume records from the API (with browser consent) or from an export folder. */
-const loadLinkedInRecords = async (exportDirectory: string | undefined): Promise<LinkedInRecordsByDomain> => {
-  if (exportDirectory) {
-    console.log(`Reading LinkedIn export from ${exportDirectory}`);
-    return readLinkedInExport(exportDirectory);
-  }
-
+/** Fetches resume records through the DMA API (browser consent required). */
+const fetchRecordsFromApi = async (): Promise<LinkedInRecordsByDomain> => {
   const accessToken = await authorizeWithLinkedIn({
     clientId: requireEnvironmentVariable('LINKEDIN_CLIENT_ID'),
     clientSecret: requireEnvironmentVariable('LINKEDIN_CLIENT_SECRET'),
@@ -54,61 +58,130 @@ const loadLinkedInRecords = async (exportDirectory: string | undefined): Promise
   return fetchLinkedInSnapshot(accessToken, RESUME_DOMAINS);
 };
 
-/** Reads the existing resume file, if any, so unchanged content keeps its timestamp. */
-const readExistingResume = async (outputPath: string): Promise<ResumeData | null> => {
+/** Imports LinkedIn data from the chosen source, as resume sections. */
+const importResume = async (source: ImportSource, sourcePath: string | undefined): Promise<ImportedResume> => {
+  if (source === 'linkedin-pdf') {
+    console.log(`Reading LinkedIn profile PDF ${sourcePath}`);
+    const { resume, warnings } = await readLinkedInPdf(sourcePath as string);
+    warnings.forEach((warning) => console.warn(`  ! ${warning}`));
+    return resume;
+  }
+
+  const records =
+    source === 'linkedin-export' ? await readLinkedInExport(sourcePath as string) : await fetchRecordsFromApi();
+  const { meta: _meta, ...resumeSections } = toJsonResume(records, { source, lastModified: '' });
+  return resumeSections;
+};
+
+/** Reads the current resume file, or null if it doesn't exist yet. */
+const readCurrentResume = async (resumePath: string): Promise<ResumeData | null> => {
   try {
-    return JSON.parse(await fileSystem.readFile(outputPath, 'utf8')) as ResumeData;
-  } catch {
-    return null;
+    return JSON.parse(await fileSystem.readFile(resumePath, 'utf8')) as ResumeData;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw new Error(`Can't read ${resumePath}: ${(error as Error).message}`);
   }
 };
 
-/** True when both resumes have the same content, ignoring the `meta` block. */
-const hasSameContent = (firstResume: ResumeData, secondResume: ResumeData | null): boolean => {
-  if (!secondResume) return false;
-  const { meta: _firstMeta, ...firstContent } = firstResume;
-  const { meta: _secondMeta, ...secondContent } = secondResume;
-  return JSON.stringify(firstContent) === JSON.stringify(secondContent);
+const writeResume = async (resumePath: string, resume: ResumeData): Promise<void> => {
+  await fileSystem.mkdir(path.dirname(resumePath), { recursive: true });
+  await fileSystem.writeFile(resumePath, `${JSON.stringify(resume, null, 2)}\n`);
+};
+
+/**
+ * Asks about each change in the terminal.
+ * Answers: y = accept, n = skip, a = accept this and all remaining, q = stop asking.
+ */
+const askWhichChangesToAccept = async (changes: ResumeChange[]): Promise<ResumeChange[]> => {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const acceptedChanges: ResumeChange[] = [];
+  try {
+    for (const [changeIndex, change] of changes.entries()) {
+      const answer = (
+        await terminal.question(`\n(${changeIndex + 1}/${changes.length}) ${change.description}\n  Accept? [y]es / [n]o / [a]ll remaining / [q]uit: `)
+      ).trim().toLowerCase();
+
+      if (answer === 'a') return [...acceptedChanges, ...changes.slice(changeIndex)];
+      if (answer === 'q') break;
+      if (answer === 'y') acceptedChanges.push(change);
+    }
+    return acceptedChanges;
+  } finally {
+    terminal.close();
+  }
 };
 
 const main = async (): Promise<void> => {
   const { values: options } = parseArgs({
     options: {
+      'from-pdf': { type: 'string' },
       'from-export': { type: 'string' },
       out: { type: 'string', default: DEFAULT_OUTPUT_PATH },
+      report: { type: 'boolean', default: false },
+      'accept-all': { type: 'boolean', default: false },
       'save-raw': { type: 'boolean', default: false },
     },
   });
-  const exportDirectory = options['from-export'];
-  const outputPath = options.out ?? DEFAULT_OUTPUT_PATH;
+  const resumePath = options.out ?? DEFAULT_OUTPUT_PATH;
+  const source: ImportSource = options['from-pdf'] ? 'linkedin-pdf' : options['from-export'] ? 'linkedin-export' : 'linkedin-api';
 
-  const recordsByDomain = await loadLinkedInRecords(exportDirectory);
+  const importedResume = await importResume(source, options['from-pdf'] ?? options['from-export']);
 
   if (options['save-raw']) {
     await fileSystem.mkdir(RAW_CACHE_DIRECTORY, { recursive: true });
-    const rawFilePath = path.join(RAW_CACHE_DIRECTORY, 'raw-records.json');
-    await fileSystem.writeFile(rawFilePath, JSON.stringify(recordsByDomain, null, 2));
-    console.log(`Raw records saved to ${rawFilePath} (personal data, git-ignored)`);
+    const rawFilePath = path.join(RAW_CACHE_DIRECTORY, 'raw-import.json');
+    await fileSystem.writeFile(rawFilePath, JSON.stringify(importedResume, null, 2));
+    console.log(`Raw import saved to ${rawFilePath} (personal data, git-ignored)`);
   }
 
-  const meta: ResumeMeta = {
-    source: exportDirectory ? 'linkedin-export' : 'linkedin-api',
-    lastModified: new Date().toISOString(),
-  };
-  const newResume = toJsonResume(recordsByDomain, meta);
-  const existingResume = await readExistingResume(outputPath);
+  const newMeta = (): ResumeMeta => ({ source, lastModified: new Date().toISOString() });
+  const currentResume = await readCurrentResume(resumePath);
 
-  if (hasSameContent(newResume, existingResume)) {
-    console.log(`No changes: ${outputPath} is already up to date.`);
+  if (!currentResume) {
+    if (options.report) {
+      console.log(`${resumePath} doesn't exist yet; run without --report to create it.`);
+      return;
+    }
+    await writeResume(resumePath, { ...importedResume, meta: newMeta() });
+    console.log(`Created ${resumePath}. Review it, then commit to publish.`);
     return;
   }
 
-  await fileSystem.mkdir(path.dirname(outputPath), { recursive: true });
-  await fileSystem.writeFile(outputPath, `${JSON.stringify(newResume, null, 2)}\n`);
-  console.log(`Wrote ${outputPath}. Review with \`git diff\`, then commit to publish.`);
+  const changes = findResumeChanges(currentResume, importedResume, COMPLETE_SECTIONS_BY_SOURCE[source]);
+  if (changes.length === 0) {
+    console.log(`No differences: ${resumePath} already matches LinkedIn.`);
+    return;
+  }
+
+  console.log(`\n${changes.length} difference(s) between LinkedIn and ${resumePath}:`);
+  changes.forEach((change, changeIndex) => console.log(`  ${changeIndex + 1}. ${change.description}`));
+
+  const canAsk = process.stdin.isTTY && process.stdout.isTTY;
+  if (options.report || (!canAsk && !options['accept-all'])) {
+    console.log('\nReport only — nothing changed.');
+    return;
+  }
+
+  const acceptedChanges = options['accept-all'] ? changes : await askWhichChangesToAccept(changes);
+  if (acceptedChanges.length === 0) {
+    console.log('\nNo changes accepted — nothing written.');
+    return;
+  }
+
+  const updatedResume: ResumeData = structuredClone(currentResume);
+  acceptedChanges.forEach((change) => change.apply(updatedResume));
+  updatedResume.meta = newMeta();
+  await writeResume(resumePath, updatedResume);
+  console.log(`\nApplied ${acceptedChanges.length} of ${changes.length} change(s) to ${resumePath}.`);
+  console.log('Review with `git diff`, then commit to publish.');
 };
 
 main().catch((error: Error) => {
+  // Ctrl+C / Ctrl+D at a prompt: cancel cleanly. Nothing has been written yet.
+  if (error.name === 'AbortError') {
+    console.log('\nCancelled — nothing written.');
+    return;
+  }
   console.error(`LinkedIn sync failed: ${error.message}`);
   process.exitCode = 1;
 });
