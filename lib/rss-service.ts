@@ -88,24 +88,57 @@ export const getBahanceWorks = async (): Promise<FeedEntry<FeedType.Behance>[]> 
   }
 };
 
-const getReadmeContent = async (repositoryName: string): Promise<string> => {
-  const response = await fetch(`https://api.github.com/repos/${process.env.GITHUB_USERNAME}/${repositoryName}/readme`);
-  const json = await response.json();
+/**
+ * Headers for GitHub API requests. When the server-only `GITHUB_TOKEN` is set,
+ * it's sent so the limit rises from 60 to 5000 requests/hour — each page
+ * render costs one request plus one per repository README.
+ */
+const getGithubRequestHeaders = (): Record<string, string> => {
+  const requestHeaders: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': FEED_READER_USER_AGENT,
+  };
+  if (process.env.GITHUB_TOKEN) {
+    requestHeaders.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
+  return requestHeaders;
+};
 
-  return Buffer.from(json['content'], 'base64').toString();
+/**
+ * Returns a repository's README as text, or an empty string if it has none
+ * or the request fails — a single repository must never break the whole page.
+ */
+const getReadmeContent = async (repositoryName: string): Promise<string> => {
+  try {
+    const readmeUrl = `https://api.github.com/repos/${process.env.GITHUB_USERNAME}/${repositoryName}/readme`;
+    const response = await fetch(readmeUrl, { headers: getGithubRequestHeaders() });
+    if (!response.ok) return '';
+
+    const readmePayload = await response.json();
+    return readmePayload.content ? Buffer.from(readmePayload.content, 'base64').toString() : '';
+  } catch (error) {
+    logger.warn(error, `Failed to fetch README for ${repositoryName}`);
+    return '';
+  }
 };
 
 export const getGithubProjects = async (): Promise<FeedEntry<FeedType.Github>[]> => {
   if (!process.env.GITHUB_USERNAME) return [];
 
   try {
-    const response = await fetch(`https://api.github.com/users/${process.env.GITHUB_USERNAME}/repos`);
+    const repositoriesUrl = `https://api.github.com/users/${process.env.GITHUB_USERNAME}/repos`;
+    const response = await fetch(repositoriesUrl, { headers: getGithubRequestHeaders() });
+    if (!response.ok) {
+      // 403/429 here usually means the hourly rate limit is used up; set GITHUB_TOKEN.
+      throw new Error(`GitHub API responded with HTTP ${response.status}`);
+    }
     const json = await response.json();
     const repositories = json.filter(
       (repo: any) => repo.archived === false && repo.fork === false && repo.visibility === 'public'
     );
 
-    return Promise.all(
+    // `await` keeps any rejection inside this try/catch instead of crashing the page.
+    return await Promise.all(
       repositories.map(
         async (item: any) =>
           ({
