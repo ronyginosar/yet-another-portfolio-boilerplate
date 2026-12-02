@@ -1,7 +1,8 @@
 import {useLogger} from '../lib/logger';
 import {DataProps} from "../lib/data-fetcher";
 
-export { getServerSideProps } from '../lib/data-fetcher';
+// Static page, refreshed daily — see CONTENT_REFRESH_INTERVAL_SECONDS in lib/data-fetcher.ts.
+export { getStaticProps } from '../lib/data-fetcher';
 
 const Home = ({projects, works, articles}: DataProps) => {
     const logger = useLogger();

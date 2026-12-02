@@ -89,9 +89,9 @@ export const getBahanceWorks = async (): Promise<FeedEntry<FeedType.Behance>[]> 
 };
 
 /**
- * Headers for GitHub API requests. When the server-only `GITHUB_TOKEN` is set,
- * it's sent so the limit rises from 60 to 5000 requests/hour — each page
- * render costs one request plus one per repository README.
+ * Headers for GitHub API requests. When the optional, server-only
+ * `GITHUB_TOKEN` is set it's sent too, raising the limit from 60 to 5000
+ * requests/hour. With one request per refresh the token is rarely needed.
  */
 const getGithubRequestHeaders = (): Record<string, string> => {
   const requestHeaders: Record<string, string> = {
@@ -105,28 +105,19 @@ const getGithubRequestHeaders = (): Record<string, string> => {
 };
 
 /**
- * Returns a repository's README as text, or an empty string if it has none
- * or the request fails — a single repository must never break the whole page.
+ * Lists the user's public, non-fork, non-archived repositories.
+ *
+ * Uses a single API request: the repository list already includes the name,
+ * short description, link and date. READMEs are deliberately not fetched
+ * (that cost one extra request per repository); `content` holds the short
+ * description instead. Re-add README fetching only if the design needs it.
  */
-const getReadmeContent = async (repositoryName: string): Promise<string> => {
-  try {
-    const readmeUrl = `https://api.github.com/repos/${process.env.GITHUB_USERNAME}/${repositoryName}/readme`;
-    const response = await fetch(readmeUrl, { headers: getGithubRequestHeaders() });
-    if (!response.ok) return '';
-
-    const readmePayload = await response.json();
-    return readmePayload.content ? Buffer.from(readmePayload.content, 'base64').toString() : '';
-  } catch (error) {
-    logger.warn(error, `Failed to fetch README for ${repositoryName}`);
-    return '';
-  }
-};
-
 export const getGithubProjects = async (): Promise<FeedEntry<FeedType.Github>[]> => {
   if (!process.env.GITHUB_USERNAME) return [];
 
   try {
-    const repositoriesUrl = `https://api.github.com/users/${process.env.GITHUB_USERNAME}/repos`;
+    // per_page=100 (the maximum) so accounts with more than 30 repos aren't cut off.
+    const repositoriesUrl = `https://api.github.com/users/${process.env.GITHUB_USERNAME}/repos?per_page=100&sort=created`;
     const response = await fetch(repositoriesUrl, { headers: getGithubRequestHeaders() });
     if (!response.ok) {
       // 403/429 here usually means the hourly rate limit is used up; set GITHUB_TOKEN.
@@ -137,19 +128,15 @@ export const getGithubProjects = async (): Promise<FeedEntry<FeedType.Github>[]>
       (repo: any) => repo.archived === false && repo.fork === false && repo.visibility === 'public'
     );
 
-    // `await` keeps any rejection inside this try/catch instead of crashing the page.
-    return await Promise.all(
-      repositories.map(
-        async (item: any) =>
-          ({
-            title: item['name'],
-            content: await getReadmeContent(item['name']),
-            snippet: item['description'],
-            date: item['created_at'],
-            link: item['html_url'],
-            type: FeedType.Github,
-          } as FeedEntry<FeedType.Github>)
-      )
+    return repositories.map(
+      (repository: any): FeedEntry<FeedType.Github> => ({
+        title: repository.name,
+        content: repository.description ?? '',
+        snippet: repository.description ?? '',
+        date: repository.created_at,
+        link: repository.html_url,
+        type: FeedType.Github,
+      })
     );
   } catch (error) {
     logger.error(error, 'Failed to fetch projects from github');
