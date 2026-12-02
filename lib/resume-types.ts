@@ -1,0 +1,108 @@
+/**
+ * Resume data types — a subset of the open JSON Resume schema
+ * (https://jsonresume.org/schema).
+ *
+ * Shared by the LinkedIn sync script (which writes `content/resume.json`)
+ * and the site's data layer (which reads it). Only fields that are safe to
+ * show publicly are modelled: no email, phone or street address.
+ *
+ * Dates are partial ISO strings: "2020" or "2020-01".
+ */
+
+export interface ResumeLocation {
+  city?: string;
+  region?: string;
+}
+
+export interface ResumeProfileLink {
+  network: string;
+  url: string;
+}
+
+export interface ResumeBasics {
+  name?: string;
+  /** Professional headline, e.g. "Product Designer". */
+  label?: string;
+  summary?: string;
+  location?: ResumeLocation;
+  /** Personal websites listed on the profile. */
+  websites?: string[];
+  profiles?: ResumeProfileLink[];
+}
+
+export interface ResumeWorkEntry {
+  /** Company name. */
+  name?: string;
+  position?: string;
+  location?: string;
+  startDate?: string;
+  endDate?: string;
+  summary?: string;
+}
+
+export interface ResumeEducationEntry {
+  institution?: string;
+  /** Degree, e.g. "B.Des". */
+  studyType?: string;
+  startDate?: string;
+  endDate?: string;
+  summary?: string;
+}
+
+export interface ResumeSkill {
+  name: string;
+}
+
+export interface ResumeLanguage {
+  language: string;
+  fluency?: string;
+}
+
+export interface ResumeProject {
+  name?: string;
+  description?: string;
+  url?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ResumeCertificate {
+  name?: string;
+  issuer?: string;
+  date?: string;
+  url?: string;
+}
+
+export interface ResumeAward {
+  title?: string;
+  date?: string;
+  summary?: string;
+}
+
+export interface ResumeVolunteerEntry {
+  organization?: string;
+  position?: string;
+  startDate?: string;
+  endDate?: string;
+  summary?: string;
+}
+
+/** Where the resume data came from and when it last changed. */
+export interface ResumeMeta {
+  source: 'linkedin-api' | 'linkedin-export';
+  /** ISO timestamp of the last sync that changed the content. */
+  lastModified: string;
+}
+
+export interface ResumeData {
+  basics: ResumeBasics;
+  work: ResumeWorkEntry[];
+  education: ResumeEducationEntry[];
+  skills: ResumeSkill[];
+  languages: ResumeLanguage[];
+  projects: ResumeProject[];
+  certificates: ResumeCertificate[];
+  awards: ResumeAward[];
+  volunteer: ResumeVolunteerEntry[];
+  meta: ResumeMeta;
+}

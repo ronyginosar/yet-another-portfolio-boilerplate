@@ -19,6 +19,16 @@ export interface FeedEntry<T extends FeedType> {
 const parser = new Parser();
 const logger = createLogger('rss-service');
 
+/**
+ * Honest, descriptive User-Agent for server-side feed requests.
+ *
+ * Behance refuses requests with no User-Agent (HTTP 403) or a generic
+ * tool one such as curl's (HTTP 400), so we identify ourselves explicitly
+ * instead of relying on whatever the runtime's fetch sends by default.
+ */
+const FEED_READER_USER_AGENT =
+  'yet-another-portfolio-boilerplate/0.1 (+https://github.com/shakedlokits/yet-another-portfolio-boilerplate)';
+
 export const getMediumArticles = async (): Promise<FeedEntry<FeedType.Medium>[]> => {
   if (!process.env.MEDIUM_USERNAME) return [];
 
@@ -53,7 +63,11 @@ export const getBahanceWorks = async (): Promise<FeedEntry<FeedType.Behance>[]> 
   if (!process.env.BEHANCE_USERNAME) return [];
 
   try {
-    const response = await fetch(`https://www.behance.net/feeds/user?username=${process.env.BEHANCE_USERNAME}`);
+    const behanceFeedUrl = `https://www.behance.net/feeds/user?username=${encodeURIComponent(process.env.BEHANCE_USERNAME)}`;
+    const response = await fetch(behanceFeedUrl, { headers: { 'User-Agent': FEED_READER_USER_AGENT } });
+    if (!response.ok) {
+      throw new Error(`Behance feed responded with HTTP ${response.status}`);
+    }
     const xml = await response.text();
     const feed = await parser.parseString(xml);
 

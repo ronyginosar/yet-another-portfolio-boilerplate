@@ -19,3 +19,19 @@ yarn dev
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
 You can start editing the page by modifying `pages/index.tsx` which recieves the different data sources as props.
+
+## Resume from LinkedIn (`content/resume.json`)
+
+`lib/resume.ts` reads `content/resume.json` (a subset of the [JSON Resume](https://jsonresume.org/schema) format, typed in `lib/resume-types.ts`) and passes it to the page as `resume`. Generate it with the sync script, which runs **locally only**:
+
+```bash
+# From LinkedIn's official "Download your data" archive (unzipped, kept outside the repo)
+npm run linkedin:sync -- --from-export ~/Downloads/linkedin-export
+
+# Or through LinkedIn's Member Data Portability API (EEA/Switzerland members only)
+npm run linkedin:sync
+```
+
+API mode needs a LinkedIn developer app with the *Member Data Portability API (Member)* product, the redirect URL `http://localhost:8787/callback`, and `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` in `.env.local`. Tokens last 60 days and aren't stored. You approve access in the browser on each run, so nothing LinkedIn-related is ever deployed.
+
+Only resume sections are read (profile, positions, education, skills, languages, projects, certifications, honors, volunteering); email, phone, address and birth date are never copied. Add `--save-raw` to dump the raw records to the git-ignored `.linkedin-cache/` for debugging. Review `git diff` before committing the result.

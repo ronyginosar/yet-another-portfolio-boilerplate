@@ -322,3 +322,6 @@ $RECYCLE.BIN/
 
 # Windows shortcuts
 *.lnk
+### LinkedIn sync ###
+# Raw LinkedIn records (personal data) written by `npm run linkedin:sync -- --save-raw`
+.linkedin-cache/

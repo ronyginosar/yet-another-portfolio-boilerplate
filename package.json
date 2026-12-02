@@ -8,7 +8,9 @@
     "dev": "next dev | pino-pretty -c",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "linkedin:sync": "tsx --env-file-if-exists=.env.local scripts/linkedin/sync.ts",
+    "typecheck:scripts": "tsc -p scripts"
   },
   "dependencies": {
     "next": "12.2.2",
@@ -18,13 +20,14 @@
     "rss-parser": "^3.12.0"
   },
   "devDependencies": {
-    "@types/node": "18.0.4",
+    "@types/node": "^22.10.2",
     "@types/react": "18.0.15",
     "@types/react-dom": "18.0.6",
     "eslint": "8.19.0",
     "eslint-config-next": "12.2.2",
     "eslint-config-prettier": "^8.5.0",
     "prettier": "2.7.1",
+    "tsx": "^4.19.2",
     "typescript": "4.7.4"
   }
 }

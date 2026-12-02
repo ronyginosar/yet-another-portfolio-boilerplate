@@ -1,0 +1,15 @@
+{
+  "//": "Type-checks the Node scripts (run with tsx). Kept separate from the Next.js app config, which targets the browser.",
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "node",
+    "lib": ["es2022", "dom"],
+    "types": ["node"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["**/*.ts", "../lib/resume-types.ts"]
+}
