@@ -18,6 +18,8 @@ yarn dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+To check what every data source returns before you build a design, open [http://localhost:3000/dev/data-preview](http://localhost:3000/dev/data-preview). It is development-only and returns 404 in production builds.
+
 You can start editing the page by modifying `pages/index.tsx` which recieves the different data sources as props.
 
 ## Resume from LinkedIn (`content/resume.json`)
