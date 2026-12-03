@@ -1,0 +1,15 @@
+# Weekly pull requests for outdated or vulnerable dependencies.
+# Minor and patch updates are grouped into one PR to keep the noise down;
+# major updates get their own PR, since they may need code changes.
+# Security updates are separate and immediate once enabled in the repo's
+# Settings → Code security → Dependabot security updates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
