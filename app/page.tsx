@@ -1,3 +1,4 @@
+import { CONTENT_STATUS_META_NAME, buildContentStatus } from '../lib/content-status';
 import { loadPortfolioData } from '../lib/data-fetcher';
 import { createLogger } from '../lib/logger';
 
@@ -12,7 +13,8 @@ const logger = createLogger('home');
 
 /** Home page. A Server Component: data is fetched on the server, never in the browser. */
 const HomePage = async () => {
-  const { projects, works, articles } = await loadPortfolioData();
+  const portfolioData = await loadPortfolioData();
+  const { projects, works, articles } = portfolioData;
   // Counts only at info level: logging the full data floods Vercel's logs.
   // To see everything, set `level: 'debug'` in lib/logger.ts.
   logger.info(
@@ -21,7 +23,13 @@ const HomePage = async () => {
   );
   logger.debug({ projects, works, articles }, 'Loaded documents (full data)');
 
-  return <h1>Hello Portfolio</h1>;
+  return (
+    <>
+      {/* Freshness stamp for scripts/check-site-health.mjs (React moves it into <head>). */}
+      <meta name={CONTENT_STATUS_META_NAME} content={JSON.stringify(buildContentStatus(portfolioData))} />
+      <h1>Hello Portfolio</h1>
+    </>
+  );
 };
 
 export default HomePage;

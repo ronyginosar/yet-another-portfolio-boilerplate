@@ -1,0 +1,28 @@
+# Weekly check that the deployed site is up and its content still refreshes
+# (scripts/check-site-health.mjs). When it fails, GitHub emails the person who
+# last changed this schedule, so problems surface without watching any logs.
+#
+# Set the site's URL as a repository variable (not a secret):
+#   Settings → Secrets and variables → Actions → Variables → SITE_URL
+# Without it the job is skipped, so forks and template copies stay quiet.
+name: Site health
+
+on:
+  schedule:
+    - cron: '0 7 * * 1' # Mondays 07:00 UTC
+  workflow_dispatch: # "Run workflow" button for a manual check
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.SITE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-site-health.mjs "${{ vars.SITE_URL }}" --max-age-days 2
