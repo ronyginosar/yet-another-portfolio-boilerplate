@@ -1,5 +1,10 @@
 const isDevelopment = process.env.NODE_ENV !== 'production';
 
+// Vercel preview deployments load Vercel's comment/feedback toolbar from
+// vercel.live; allow it there only, never on production.
+const isVercelPreview = process.env.VERCEL_ENV === 'preview';
+const vercelToolbarSource = isVercelPreview ? ' https://vercel.live' : '';
+
 /**
  * Content Security Policy: which sources the browser may load for this site.
  *
@@ -7,16 +12,18 @@ const isDevelopment = process.env.NODE_ENV !== 'production';
  * statically generated pages; the stricter nonce-based CSP would force every
  * page to render per request and lose ISR. React's dev tooling also needs
  * 'unsafe-eval', so it's allowed in local dev only.
+ * Vercel's preview toolbar is allowed on preview deployments only.
  * Add a host here when the design loads something external (fonts, analytics).
  */
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''}${vercelToolbarSource}`,
+  `style-src 'self' 'unsafe-inline'${vercelToolbarSource}`,
   // Behance covers and other project images are hosted elsewhere, over HTTPS.
   "img-src 'self' data: https:",
-  "font-src 'self'",
-  "connect-src 'self'",
+  `font-src 'self'${vercelToolbarSource}`,
+  `connect-src 'self'${isVercelPreview ? ' https://vercel.live wss://ws-us3.pusher.com' : ''}`,
+  `frame-src ${isVercelPreview ? 'https://vercel.live' : "'none'"}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -29,6 +36,7 @@ const securityHeaders = [
   { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   // HTTPS only, for two years. includeSubDomains/preload are left out on purpose:
   // they would also force HTTPS on every subdomain of a custom domain.
+  // (Vercel may send its own, stricter HSTS header on its domains.)
   { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   // Older browsers' version of frame-ancestors: the site can't be embedded in frames.
