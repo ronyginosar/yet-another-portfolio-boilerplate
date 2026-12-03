@@ -1,6 +1,4 @@
 import pino from 'pino';
-import { useMemo } from 'react';
 
+/** Creates a named server-side logger. Default level is info; use 'debug' to see full data. */
 export const createLogger = (name: string) => pino({ name });
-
-export const useLogger = (name: string = 'client') => useMemo(() => createLogger(name), [name]);
