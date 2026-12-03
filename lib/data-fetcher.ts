@@ -1,3 +1,4 @@
+import { createLogger } from './logger';
 import { getResume } from './resume';
 import type { ResumeData } from './resume-types';
 import { FeedEntry, FeedType, getBahanceWorks, getGithubProjects, getMediumArticles } from './rss-service';
@@ -15,19 +16,65 @@ import { FeedEntry, FeedType, getBahanceWorks, getGithubProjects, getMediumArtic
  */
 export const CONTENT_REFRESH_INTERVAL_SECONDS = 24 * 60 * 60;
 
+const logger = createLogger('data-fetcher');
+
+/**
+ * True while a deployed site re-renders a page in the background (ISR).
+ * False in local dev and during `next build` (NEXT_PHASE is set while building).
+ */
+const isBackgroundRefresh = (): boolean =>
+  process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build';
+
 /**
  * Fetches every data source in parallel. Call it from Server Components.
- * Each source handles its own errors and resolves to an empty value, so one failing platform never breaks the page.
+ *
+ * When a source fails:
+ * - During a background refresh on the live site, this throws. Next.js then
+ *   keeps serving the last good page and retries at the next refresh, so a
+ *   short Behance/GitHub outage never empties a section of the live site.
+ * - During a build or in local dev, the failed source is logged and shown as
+ *   empty, so an outage can't block a deploy or break the dev server.
  */
 export const loadPortfolioData = async (): Promise<DataProps> => {
-  const [projects, works, articles, resume] = await Promise.all([
-    getGithubProjects(),
-    getBahanceWorks(),
-    getMediumArticles(),
+  const [projectsResult, worksResult, articlesResult, resume] = await Promise.all([
+    settle(getGithubProjects()),
+    settle(getBahanceWorks()),
+    settle(getMediumArticles()),
     getResume(),
   ]);
 
-  return { projects, works, articles, resume };
+  const failedSources = Object.entries({ github: projectsResult, behance: worksResult, medium: articlesResult })
+    .filter(([, sourceResult]) => sourceResult.error !== undefined)
+    .map(([sourceName, sourceResult]) => {
+      logger.error(sourceResult.error, `Failed to fetch from ${sourceName}`);
+      return sourceName;
+    });
+
+  if (failedSources.length > 0 && isBackgroundRefresh()) {
+    throw new Error(`Keeping the previous page: failed to fetch from ${failedSources.join(', ')}`);
+  }
+
+  return {
+    projects: projectsResult.entries,
+    works: worksResult.entries,
+    articles: articlesResult.entries,
+    resume,
+  };
+};
+
+/** Outcome of one source: its entries, or an empty list plus the error. */
+interface SourceResult<Entry> {
+  entries: Entry[];
+  error?: unknown;
+}
+
+/** Waits for a fetcher without throwing, so every source gets a chance to finish. */
+const settle = async <Entry>(pendingEntries: Promise<Entry[]>): Promise<SourceResult<Entry>> => {
+  try {
+    return { entries: await pendingEntries };
+  } catch (error) {
+    return { entries: [], error };
+  }
 };
 
 export interface DataProps {
