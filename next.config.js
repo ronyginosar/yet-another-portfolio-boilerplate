@@ -6,6 +6,7 @@ const nextConfig = {
   // in a serverless function that lacks the file, and the resume goes empty.
   outputFileTracingIncludes: {
     '/': ['./content/resume.json'],
+    '/dev/data-preview': ['./content/resume.json'],
   },
 };
 
