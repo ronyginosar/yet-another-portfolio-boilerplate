@@ -104,6 +104,17 @@ const getGithubRequestHeaders = (): Record<string, string> => {
   return requestHeaders;
 };
 
+/** The fields this site reads from GitHub's "list repositories" response. */
+interface GithubRepository {
+  name: string;
+  description: string | null;
+  html_url: string;
+  created_at: string;
+  archived: boolean;
+  fork: boolean;
+  visibility: string;
+}
+
 /**
  * Lists the user's public, non-fork, non-archived repositories.
  *
@@ -123,13 +134,13 @@ export const getGithubProjects = async (): Promise<FeedEntry<FeedType.Github>[]>
       // 403/429 here usually means the hourly rate limit is used up; set GITHUB_TOKEN.
       throw new Error(`GitHub API responded with HTTP ${response.status}`);
     }
-    const json = await response.json();
-    const repositories = json.filter(
-      (repo: any) => repo.archived === false && repo.fork === false && repo.visibility === 'public'
+    const allRepositories = (await response.json()) as GithubRepository[];
+    const repositories = allRepositories.filter(
+      (repo) => repo.archived === false && repo.fork === false && repo.visibility === 'public'
     );
 
     return repositories.map(
-      (repository: any): FeedEntry<FeedType.Github> => ({
+      (repository): FeedEntry<FeedType.Github> => ({
         title: repository.name,
         content: repository.description ?? '',
         snippet: repository.description ?? '',
