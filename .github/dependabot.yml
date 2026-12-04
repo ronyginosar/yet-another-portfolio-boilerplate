@@ -1,18 +1,22 @@
-# Weekly pull requests for outdated or vulnerable dependencies.
-# Minor and patch updates are grouped into one PR to keep the noise down;
-# major updates get their own PR, since they may need code changes.
-# Security updates are separate and immediate once enabled in the repo's
-# Settings → Code security → Dependabot security updates.
+# Monthly pull requests for outdated dependencies, grouped to keep the noise down:
+# at most one PR for minor/patch updates, one for major updates, and one for
+# GitHub Actions. Security updates are separate and arrive right away, once
+# enabled in the repo's Settings → Advanced Security.
+#
+# Sites built from this boilerplate get these updates by merging the boilerplate
+# (see .github/workflows/sync-from-boilerplate.yml), so they don't need this file.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+      major:
+        update-types: [major]
     # Major versions that can't be used yet. Remove a rule when its reason is gone.
     ignore:
       # Node types must match the Node version the site runs on (engines: 22.x).
@@ -28,3 +32,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      github-actions:
+        patterns: ['*']
