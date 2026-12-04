@@ -1,0 +1,60 @@
+# For a site built from this boilerplate: once a week, merge the boilerplate's
+# latest master into a `sync/boilerplate` branch and open (or update) a pull
+# request. The site's host builds a preview of that branch, so merging the PR
+# is the only manual step. Conflicts in files listed in .github/site-owned-files
+# resolve in the site's favour; any other conflict fails the run, and GitHub
+# emails you to merge by hand.
+#
+# Setup, in the site repository:
+# - Settings → Secrets and variables → Actions → Variables:
+#   BOILERPLATE_REPO = <owner>/<repo> of the boilerplate (e.g. your fork).
+# - Settings → Actions → General → Workflow permissions:
+#   tick "Allow GitHub Actions to create and approve pull requests".
+# Without BOILERPLATE_REPO the job is skipped, so the boilerplate itself stays quiet.
+name: Sync from boilerplate
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-from-boilerplate
+
+jobs:
+  sync:
+    if: ${{ vars.BOILERPLATE_REPO != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SYNC_BRANCH: sync/boilerplate
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Merge the boilerplate into the sync branch
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$SYNC_BRANCH"
+          set +e
+          scripts/sync-from-boilerplate.sh "https://github.com/${{ vars.BOILERPLATE_REPO }}.git"
+          merge_exit_code=$?
+          set -e
+          if [ "$merge_exit_code" -eq 3 ]; then echo "result=up-to-date" >> "$GITHUB_OUTPUT"; exit 0; fi
+          exit "$merge_exit_code"
+      - name: Push and open the pull request
+        if: steps.merge.outputs.result != 'up-to-date'
+        run: |
+          git push --force origin "$SYNC_BRANCH"
+          if [ -z "$(gh pr list --head "$SYNC_BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "$SYNC_BRANCH" --base "${{ github.event.repository.default_branch }}" \
+              --title "Sync from boilerplate" \
+              --body "Latest changes from [${{ vars.BOILERPLATE_REPO }}](https://github.com/${{ vars.BOILERPLATE_REPO }}). Check the preview deployment, then merge."
+          fi

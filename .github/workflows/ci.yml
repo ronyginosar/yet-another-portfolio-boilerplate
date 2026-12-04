@@ -1,0 +1,29 @@
+# Checks every pull request (including Dependabot's) and every push to master:
+# install, lint, type checks and a production build. A green check means the
+# change builds; it doesn't replace looking at a preview for visual changes.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run typecheck:scripts
+      # Data sources are left unset, so the build doesn't call Behance/GitHub.
+      - run: npm run build
