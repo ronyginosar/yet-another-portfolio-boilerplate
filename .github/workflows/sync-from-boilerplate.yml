@@ -10,6 +10,13 @@
 #   BOILERPLATE_REPO = <owner>/<repo> of the boilerplate (e.g. your fork).
 # - Settings → Actions → General → Workflow permissions:
 #   tick "Allow GitHub Actions to create and approve pull requests".
+# - Recommended: a fine-grained personal access token limited to the site repo,
+#   with Contents, Pull requests and Workflows set to read and write, saved as
+#   the Actions secret SYNC_TOKEN (`gh secret set SYNC_TOKEN`). Why: the built-in
+#   GITHUB_TOKEN may not push commits that change .github/workflows/* (so any
+#   boilerplate CI update would fail the run), and pull requests it opens don't
+#   trigger other workflows (so CI wouldn't run on the sync PR). Without the
+#   secret the run falls back to GITHUB_TOKEN and explains a rejected push.
 # Without BOILERPLATE_REPO the job is skipped, so the boilerplate itself stays quiet.
 name: Sync from boilerplate
 
@@ -17,6 +24,10 @@ on:
   schedule:
     - cron: '0 6 * * 1' # Mondays 06:00 UTC
   workflow_dispatch:
+    inputs:
+      boilerplate_branch:
+        description: Boilerplate branch to merge (e.g. a feature branch, to try it before it lands on master)
+        default: master
 
 permissions:
   contents: write
@@ -32,11 +43,16 @@ jobs:
     timeout-minutes: 5
     env:
       SYNC_BRANCH: sync/boilerplate
-      GH_TOKEN: ${{ github.token }}
+      # Scheduled runs have no inputs, so fall back to master.
+      BOILERPLATE_BRANCH: ${{ inputs.boilerplate_branch || 'master' }}
+      GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+      HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # The checkout keeps this token for `git push`, so pushes use SYNC_TOKEN when set.
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
       - name: Merge the boilerplate into the sync branch
         id: merge
         run: |
@@ -44,7 +60,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$SYNC_BRANCH"
           set +e
-          scripts/sync-from-boilerplate.sh "https://github.com/${{ vars.BOILERPLATE_REPO }}.git"
+          scripts/sync-from-boilerplate.sh "https://github.com/${{ vars.BOILERPLATE_REPO }}.git" "$BOILERPLATE_BRANCH"
           merge_exit_code=$?
           set -e
           if [ "$merge_exit_code" -eq 3 ]; then echo "result=up-to-date" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -52,7 +68,12 @@ jobs:
       - name: Push and open the pull request
         if: steps.merge.outputs.result != 'up-to-date'
         run: |
-          git push --force origin "$SYNC_BRANCH"
+          if ! git push --force origin "$SYNC_BRANCH"; then
+            if [ "$HAS_SYNC_TOKEN" != "true" ]; then
+              echo "::error::Push rejected. If the boilerplate changed files in .github/workflows/, the built-in token may not push them: add the SYNC_TOKEN secret (see the top of this workflow), or merge by hand with scripts/sync-from-boilerplate.sh."
+            fi
+            exit 1
+          fi
           if [ -z "$(gh pr list --head "$SYNC_BRANCH" --state open --json number --jq '.[].number')" ]; then
             gh pr create --head "$SYNC_BRANCH" --base "${{ github.event.repository.default_branch }}" \
               --title "Sync from boilerplate" \
