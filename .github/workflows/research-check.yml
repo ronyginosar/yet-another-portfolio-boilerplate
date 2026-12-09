@@ -50,8 +50,8 @@ jobs:
     env:
       CHANGES_BRANCH: research/openalex-changes
       INCLUDE_SCHOLAR: ${{ github.event.schedule == '0 7 1 1,7 *' || inputs.scholar == true }}
-      REPORT_FILE: ${{ runner.temp }}/research-report.md
       GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+      # (The runner context isn't available here, so steps use $RUNNER_TEMP for the report path.)
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,7 +69,7 @@ jobs:
         run: |
           scholar_flag=""
           if [ "$INCLUDE_SCHOLAR" = "true" ]; then scholar_flag="--scholar"; fi
-          npm run -s research:check -- --update-snapshot --report-file "$REPORT_FILE" $scholar_flag
+          npm run -s research:check -- --update-snapshot --report-file "$RUNNER_TEMP/research-report.md" $scholar_flag
 
       - name: Open or update the pull request with the OpenAlex changes
         if: steps.check.outputs.openalex_changed == 'true'
@@ -80,7 +80,7 @@ jobs:
             echo "OpenAlex changed since the last merged snapshot. Check each change; add new papers to"
             echo "\`content/research.json\` (with an image, optional PDF) on this branch, then merge."
             echo
-            cat "$REPORT_FILE"
+            cat "$RUNNER_TEMP/research-report.md"
           } > "$RUNNER_TEMP/pr-body.md"
           cp content/research-openalex.json "$RUNNER_TEMP/research-openalex.json"
           git checkout -- content/research-openalex.json 2>/dev/null || rm -f content/research-openalex.json
@@ -116,8 +116,8 @@ jobs:
         run: |
           existing_issue=$(gh issue list --state open --search "\"Research check\" in:title" --json number --jq '.[0].number')
           if [ -n "$existing_issue" ]; then
-            gh issue comment "$existing_issue" --body-file "$REPORT_FILE"
+            gh issue comment "$existing_issue" --body-file "$RUNNER_TEMP/research-report.md"
           else
-            gh issue create --title "Research check: needs attention" --body-file "$REPORT_FILE" \
+            gh issue create --title "Research check: needs attention" --body-file "$RUNNER_TEMP/research-report.md" \
               --assignee "${{ github.repository_owner }}"
           fi
