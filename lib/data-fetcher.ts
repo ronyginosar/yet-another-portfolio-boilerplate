@@ -1,10 +1,13 @@
 import { createLogger } from './logger';
+import { getOpenAlexWorks } from './openalex';
+import { mergeResearch, readResearchFile } from './research';
+import type { ResearchData } from './research-types';
 import { getResume } from './resume';
 import type { ResumeData } from './resume-types';
 import { FeedEntry, FeedType, getBahanceWorks, getGithubProjects, getMediumArticles } from './rss-service';
 
 /**
- * How often the site re-fetches content from Behance, GitHub, etc.
+ * How often the site re-fetches content from Behance, GitHub, OpenAlex, etc.
  *
  * Currently **daily**. The page is served from Vercel's cache; once it's older
  * than this, the next visitor still gets the cached page while a fresh copy
@@ -36,14 +39,22 @@ const isBackgroundRefresh = (): boolean =>
  *   empty, so an outage can't block a deploy or break the dev server.
  */
 export const loadPortfolioData = async (): Promise<DataProps> => {
-  const [projectsResult, worksResult, articlesResult, resume] = await Promise.all([
+  const [projectsResult, worksResult, articlesResult, openAlexResult, resume, researchFile] = await Promise.all([
     settle(getGithubProjects()),
     settle(getBahanceWorks()),
     settle(getMediumArticles()),
+    settle(getOpenAlexWorks()),
     getResume(),
+    // A broken content/research.json throws: better a failed build than an empty section.
+    readResearchFile(),
   ]);
 
-  const failedSources = Object.entries({ github: projectsResult, behance: worksResult, medium: articlesResult })
+  const failedSources = Object.entries({
+    github: projectsResult,
+    behance: worksResult,
+    medium: articlesResult,
+    openalex: openAlexResult,
+  })
     .filter(([, sourceResult]) => sourceResult.error !== undefined)
     .map(([sourceName, sourceResult]) => {
       logger.error(sourceResult.error, `Failed to fetch from ${sourceName}`);
@@ -59,6 +70,10 @@ export const loadPortfolioData = async (): Promise<DataProps> => {
     works: worksResult.entries,
     articles: articlesResult.entries,
     resume,
+    research: {
+      items: mergeResearch(openAlexResult.entries, researchFile),
+      openAlexWorkCount: openAlexResult.entries.length,
+    },
   };
 };
 
@@ -83,4 +98,9 @@ export interface DataProps {
   articles: FeedEntry<FeedType.Medium>[];
   /** Resume from `content/resume.json`, or null if it hasn't been synced yet. */
   resume: ResumeData | null;
+  /**
+   * Papers from OpenAlex merged with `content/research.json`. Only entries in
+   * that file with an `image` are included (see lib/research.ts).
+   */
+  research: ResearchData;
 }

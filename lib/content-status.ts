@@ -26,16 +26,19 @@ export interface ContentStatus {
     github: SourceStatus;
     medium: SourceStatus;
     resume: SourceStatus;
+    /** Counts the works OpenAlex returned, not the (curated) papers shown. */
+    openalex: SourceStatus;
   };
 }
 
 /** Builds the status for a page from the data it was rendered with. */
-export const buildContentStatus = ({ projects, works, articles, resume }: DataProps): ContentStatus => ({
+export const buildContentStatus = ({ projects, works, articles, resume, research }: DataProps): ContentStatus => ({
   generatedAt: new Date().toISOString(),
   sources: {
     behance: { enabled: Boolean(process.env.BEHANCE_USERNAME), count: works.length },
     github: { enabled: Boolean(process.env.GITHUB_USERNAME), count: projects.length },
     medium: { enabled: Boolean(process.env.MEDIUM_USERNAME), count: articles.length },
     resume: { enabled: true, count: resume?.work?.length ?? 0 },
+    openalex: { enabled: Boolean(process.env.OPENALEX_AUTHOR_ID), count: research.openAlexWorkCount },
   },
 });

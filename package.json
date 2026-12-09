@@ -9,7 +9,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "tsx --test tests/*.test.ts",
     "linkedin:sync": "tsx --env-file-if-exists=.env.local scripts/linkedin/sync.ts",
+    "research:check": "tsx --env-file-if-exists=.env.local scripts/research/check.ts",
     "typecheck:scripts": "tsc -p scripts"
   },
   "dependencies": {

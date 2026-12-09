@@ -12,7 +12,13 @@ import type { FeedEntry, FeedType } from '../../../lib/rss-service';
 // Render on every request (dev only), so edits to sources show up on reload.
 export const dynamic = 'force-dynamic';
 
-const pageStyles = { fontFamily: 'system-ui, sans-serif', maxWidth: 900, margin: '0 auto', padding: 24, lineHeight: 1.5 };
+const pageStyles = {
+  fontFamily: 'system-ui, sans-serif',
+  maxWidth: 900,
+  margin: '0 auto',
+  padding: 24,
+  lineHeight: 1.5,
+};
 const cardStyles = { border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 12 };
 
 /** One section per feed: title, count and a card per entry. */
@@ -36,7 +42,7 @@ const FeedSection = ({ heading, feedEntries }: { heading: string; feedEntries: F
 
 const DataPreviewPage = async () => {
   if (process.env.NODE_ENV === 'production') notFound();
-  const { projects, works, articles, resume } = await loadPortfolioData();
+  const { projects, works, articles, resume, research } = await loadPortfolioData();
 
   return (
     <main style={pageStyles}>
@@ -45,6 +51,22 @@ const DataPreviewPage = async () => {
       <FeedSection heading="Behance works" feedEntries={works} />
       <FeedSection heading="GitHub projects" feedEntries={projects} />
       <FeedSection heading="Medium articles" feedEntries={articles} />
+      <section>
+        <h2>
+          Research ({research.items.length} shown, {research.openAlexWorkCount} from OpenAlex)
+        </h2>
+        {research.items.length === 0 && (
+          <p>
+            Nothing to show. Add entries with an `image` to content/research.json; `npm run research:check` lists the
+            papers OpenAlex knows.
+          </p>
+        )}
+        {research.items.map((researchItem) => (
+          <pre key={researchItem.id} style={{ ...cardStyles, whiteSpace: 'pre-wrap' }}>
+            {JSON.stringify(researchItem, null, 2)}
+          </pre>
+        ))}
+      </section>
       <section>
         <h2>Resume (content/resume.json)</h2>
         {resume ? (
