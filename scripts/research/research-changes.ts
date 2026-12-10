@@ -1,0 +1,143 @@
+/**
+ * Pure comparison logic for `npm run research:check`: what changed on OpenAlex
+ * since the last snapshot, and what `content/research.json` is missing.
+ * No I/O here, so it can be unit-tested (tests/research.test.ts).
+ */
+import { findMatchingWork, findUnlistedWorks, isLinkedToOpenAlex } from '../../lib/research';
+import type { OpenAlexWork, ResearchFile } from '../../lib/research-types';
+
+/** The last acknowledged OpenAlex state, committed as content/research-openalex.json. */
+export interface OpenAlexSnapshot {
+  $comment?: string;
+  authorId: string;
+  works: OpenAlexWork[];
+}
+
+/** One field that differs between the snapshot and OpenAlex now. */
+export interface WorkFieldChange {
+  field: keyof OpenAlexWork;
+  before: string;
+  after: string;
+}
+
+/** Differences between the snapshot and the current OpenAlex works. */
+export interface OpenAlexChanges {
+  addedWorks: OpenAlexWork[];
+  removedWorks: OpenAlexWork[];
+  changedWorks: { work: OpenAlexWork; fieldChanges: WorkFieldChange[] }[];
+}
+
+/** Fields compared between snapshot and now. `openalexId` is the match key. */
+const COMPARED_FIELDS: (keyof OpenAlexWork)[] = ['title', 'authors', 'year', 'venue', 'doi', 'type', 'abstract'];
+
+/** Longest text shown for a changed field in the report. */
+const MAX_REPORTED_VALUE_LENGTH = 120;
+
+/** A field's value as short, comparable text. */
+const describeFieldValue = (value: OpenAlexWork[keyof OpenAlexWork]): string => {
+  if (value === undefined || value === '') return '(none)';
+  const text = Array.isArray(value) ? value.join(', ') : String(value);
+  return text.length > MAX_REPORTED_VALUE_LENGTH ? `${text.slice(0, MAX_REPORTED_VALUE_LENGTH)}…` : text;
+};
+
+/** Sorts works by OpenAlex ID so the snapshot file diffs cleanly. */
+export const sortWorksForSnapshot = (works: OpenAlexWork[]): OpenAlexWork[] =>
+  [...works].sort((firstWork, secondWork) => firstWork.openalexId.localeCompare(secondWork.openalexId));
+
+/** Compares the snapshot with the current works (by OpenAlex ID). */
+export const findOpenAlexChanges = (snapshotWorks: OpenAlexWork[], currentWorks: OpenAlexWork[]): OpenAlexChanges => {
+  const snapshotWorksById = new Map(snapshotWorks.map((work) => [work.openalexId, work]));
+  const currentIds = new Set(currentWorks.map((work) => work.openalexId));
+
+  const changedWorks: OpenAlexChanges['changedWorks'] = [];
+  for (const currentWork of currentWorks) {
+    const snapshotWork = snapshotWorksById.get(currentWork.openalexId);
+    if (!snapshotWork) continue;
+    const fieldChanges = COMPARED_FIELDS.flatMap((field): WorkFieldChange[] => {
+      const before = JSON.stringify(snapshotWork[field] ?? null);
+      const after = JSON.stringify(currentWork[field] ?? null);
+      if (before === after) return [];
+      return [
+        { field, before: describeFieldValue(snapshotWork[field]), after: describeFieldValue(currentWork[field]) },
+      ];
+    });
+    if (fieldChanges.length > 0) changedWorks.push({ work: currentWork, fieldChanges });
+  }
+
+  return {
+    addedWorks: currentWorks.filter((work) => !snapshotWorksById.has(work.openalexId)),
+    removedWorks: snapshotWorks.filter((work) => !currentIds.has(work.openalexId)),
+    changedWorks,
+  };
+};
+
+/** True when OpenAlex differs from the snapshot in any way. */
+export const hasOpenAlexChanges = (changes: OpenAlexChanges): boolean =>
+  changes.addedWorks.length + changes.removedWorks.length + changes.changedWorks.length > 0;
+
+/**
+ * Things to fix in `content/research.json`, as human-readable lines.
+ * `publicFileExists` says whether a path under public/ exists (injected for tests).
+ */
+export const findResearchFileProblems = (
+  researchFile: ResearchFile,
+  currentWorks: OpenAlexWork[],
+  openAlexEnabled: boolean,
+  publicFileExists: (publicPath: string) => boolean
+): string[] => {
+  const problems: string[] = [];
+  const seenIds = new Set<string>();
+
+  for (const unlistedWork of findUnlistedWorks(currentWorks, researchFile)) {
+    problems.push(
+      `Not on the site yet: “${unlistedWork.title}” (${unlistedWork.year ?? 'no year'}, ${unlistedWork.openalexId}). ` +
+        'Add an entry with this openalexId and an image, or one with "hidden": true to skip it.'
+    );
+  }
+
+  for (const entry of researchFile.entries) {
+    const entryName = `Entry "${entry.id}"`;
+    if (seenIds.has(entry.id)) problems.push(`${entryName}: the id is used twice.`);
+    seenIds.add(entry.id);
+    if (entry.hidden) continue;
+
+    if (isLinkedToOpenAlex(entry) && openAlexEnabled && !findMatchingWork(entry, currentWorks)) {
+      problems.push(`${entryName}: OpenAlex doesn't list ${entry.openalexId ?? entry.doi} (any more). Check the ID.`);
+    }
+    if (!isLinkedToOpenAlex(entry) && (!entry.title || !entry.year)) {
+      problems.push(`${entryName}: a manual entry (no openalexId/doi) needs its own "title" and "year".`);
+    }
+    if (!entry.image) {
+      problems.push(`${entryName}: not shown, it has no "image".`);
+    }
+    for (const [fieldName, publicPath] of [
+      ['image', entry.image],
+      ['pdf', entry.pdf],
+    ] as const) {
+      if (!publicPath) continue;
+      if (!publicPath.startsWith('/')) {
+        problems.push(`${entryName}: "${fieldName}" should start with "/" (a path under public/).`);
+      } else if (!publicFileExists(publicPath)) {
+        problems.push(`${entryName}: ${fieldName} file public${publicPath} doesn't exist.`);
+      }
+    }
+  }
+  return problems;
+};
+
+/** Lowercase letters and digits only, for loose title matching across sources. */
+export const normalizeTitle = (title: string): string => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Scholar titles that neither OpenAlex nor content/research.json know about. */
+export const findTitlesMissingElsewhere = (
+  scholarTitles: string[],
+  currentWorks: OpenAlexWork[],
+  researchFile: ResearchFile
+): string[] => {
+  const knownTitles = new Set(
+    [...currentWorks.map((work) => work.title), ...researchFile.entries.map((entry) => entry.title ?? '')]
+      .map(normalizeTitle)
+      .filter(Boolean)
+  );
+  return scholarTitles.filter((scholarTitle) => !knownTitles.has(normalizeTitle(scholarTitle)));
+};

@@ -1,5 +1,5 @@
 # Checks every pull request (including Dependabot's) and every push to master:
-# install, lint, type checks and a production build. A green check means the
+# install, lint, type checks, unit tests and a production build. A green check means the
 # change builds; it doesn't replace looking at a preview for visual changes.
 name: CI
 
@@ -25,5 +25,6 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run typecheck:scripts
+      - run: npm test
       # Data sources are left unset, so the build doesn't call Behance/GitHub.
       - run: npm run build

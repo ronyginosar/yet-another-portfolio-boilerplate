@@ -39,3 +39,31 @@ npm run linkedin:sync -- --from-export ~/Downloads/linkedin-export
 The first run creates the file. Later runs list the differences (`--report` lists only; `--accept-all` takes all) and ask about each one: `y` accept, `n` skip, `a` accept all remaining, `q` stop. Hand-added fields are never cleared. Entries are only proposed for removal in sections the source fully covers: the PDF covers work, education and languages; its skills are only LinkedIn's "Top Skills".
 
 The PDF parser (`scripts/linkedin/linkedin-pdf-reader.ts`) depends on LinkedIn's current PDF layout (two columns, font sizes per line type); adjust its constants if LinkedIn changes the template. Email addresses and phone numbers are never imported. A DMA API mode also exists (`npm run linkedin:sync` with `LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET`) but LinkedIn only offers it to some EEA accounts.
+
+## Research from OpenAlex (`content/research.json`)
+
+Set `OPENALEX_AUTHOR_ID` (your author ID from [openalex.org](https://openalex.org), e.g. `A5009182621`) in `.env.local` and on your host. The page then receives `research.items`: your papers from OpenAlex merged with `content/research.json`, refreshed with the other sources (daily).
+
+**Only papers listed in `content/research.json` with an `image` are shown**, so nothing OpenAlex attributes to you appears unreviewed. Fields set in the file override OpenAlex's. Entries without `openalexId`/`doi` are manual papers and need their own `title` and `year`.
+
+```json
+{
+  "entries": [
+    {
+      "id": "parametric-habitat",
+      "openalexId": "W2807936273",
+      "image": "/images/research/parametric-habitat.jpg",
+      "pdf": "/research/parametric-habitat.pdf",
+      "links": [{ "label": "project page", "href": "https://example.com" }],
+      "abstract": "Optional: replaces OpenAlex's abstract.",
+      "order": 1,
+      "hidden": false
+    }
+  ]
+}
+```
+
+`image` and `pdf` are paths under `public/` (put the files in `public/images/research/` and `public/research/`); the PDF is served by the site itself, ready to download. Each item also gets `title`, `authors`, `year`, `venue`, `abstract` and `doiUrl` from OpenAlex. Types: `lib/research-types.ts`.
+
+`npm run research:check` lists what changed on OpenAlex since the last snapshot (`content/research-openalex.json`) and what the file is missing (papers not added yet, missing image/PDF files, unknown IDs). `--scholar` also compares your Google Scholar profile (`GOOGLE_SCHOLAR_USER_ID`); Scholar often blocks servers, so run that one on your own computer if the workflow can't. The **Research check** workflow (`.github/workflows/research-check.yml`) runs it weekly and opens a pull request when OpenAlex changed, so GitHub emails you; twice a year it adds the Scholar comparison and opens an issue if anything needs attention. Setup steps are at the top of that file.
+

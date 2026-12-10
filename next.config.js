@@ -56,6 +56,8 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/': ['./content/resume.json'],
     '/dev/data-preview': ['./content/resume.json'],
+    // lib/research.ts reads content/research.json the same way; every page.
+    '/**': ['./content/research.json'],
   },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
