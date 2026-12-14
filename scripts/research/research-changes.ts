@@ -3,8 +3,8 @@
  * since the last snapshot, and what `content/research.json` is missing.
  * No I/O here, so it can be unit-tested (tests/research.test.ts).
  */
-import { getBehanceProjectId } from '../../lib/behance-covers';
-import { BehanceCoverIndex, findMatchingWork, findUnlistedWorks, isLinkedToOpenAlex } from '../../lib/research';
+import { getBehanceProjectId, normalizeTitle, type BehanceCoverIndex } from '../../lib/behance-covers';
+import { findMatchingWork, findUnlistedWorks, isLinkedToOpenAlex, resolveResearchImage } from '../../lib/research';
 import { RESEARCH_STATUSES, type OpenAlexWork, type ResearchFile } from '../../lib/research-types';
 
 /** The last acknowledged OpenAlex state, committed as content/research-openalex.json. */
@@ -127,12 +127,17 @@ export const findResearchFileProblems = (
       const projectId = getBehanceProjectId(entry.behanceProjectUrl);
       if (!projectId) {
         problems.push(`${entryName}: "behanceProjectUrl" isn't a behance.net/gallery/<id>/… address or an ID.`);
-      } else if (!entry.image && behanceCovers && !behanceCovers.has(projectId)) {
+      } else if (!entry.image && behanceCovers && !behanceCovers.byProjectId.has(projectId)) {
         problems.push(`${entryName}: Behance project ${projectId} isn't in the Behance feed, so it has no image.`);
       }
     }
-    if (!entry.image && !entry.behanceProjectUrl) {
-      problems.push(`${entryName}: not shown, it has no "image" or "behanceProjectUrl".`);
+    const title = entry.title ?? findMatchingWork(entry, currentWorks)?.title;
+    const hasTitleMatch =
+      behanceCovers !== undefined && resolveResearchImage(entry, title, behanceCovers) !== undefined;
+    if (!entry.image && !entry.behanceProjectUrl && !hasTitleMatch) {
+      problems.push(
+        `${entryName}: not shown, it has no "image", "behanceProjectUrl" or Behance project with its title.`
+      );
     }
     for (const [fieldName, publicPath] of [
       ['image', entry.image],
@@ -149,8 +154,27 @@ export const findResearchFileProblems = (
   return problems;
 };
 
-/** Lowercase letters and digits only, for loose title matching across sources. */
-export const normalizeTitle = (title: string): string => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export { normalizeTitle };
+
+/**
+ * Entries whose image comes from a Behance project matched by title, as report
+ * lines, so a wrong match is easy to spot (and switch off with "behanceTitleMatch": false).
+ */
+export const describeBehanceTitleMatches = (
+  researchFile: ResearchFile,
+  currentWorks: OpenAlexWork[],
+  behanceCovers: BehanceCoverIndex
+): string[] =>
+  researchFile.entries.flatMap((entry) => {
+    if (entry.hidden) return [];
+    const title = entry.title ?? findMatchingWork(entry, currentWorks)?.title;
+    const resolvedImage = resolveResearchImage(entry, title, behanceCovers);
+    if (resolvedImage?.imageSource !== 'behance-title') return [];
+    return [
+      `Entry "${entry.id}": image from the Behance project with the same title (${resolvedImage.behanceProjectUrl}). ` +
+        'If that\'s the wrong project, set "behanceTitleMatch": false or a "behanceProjectUrl".',
+    ];
+  });
 
 /** Scholar titles that neither OpenAlex nor content/research.json know about. */
 export const findTitlesMissingElsewhere = (

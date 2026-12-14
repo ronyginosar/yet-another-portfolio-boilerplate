@@ -11,6 +11,7 @@ import type { OpenAlexWork, ResearchFile } from '../lib/research-types';
 import { FeedType, type FeedEntry } from '../lib/rss-service';
 import { parseScholarTitles } from '../scripts/research/google-scholar';
 import {
+  describeBehanceTitleMatches,
   findOpenAlexChanges,
   findResearchFileProblems,
   findTitlesMissingElsewhere,
@@ -200,7 +201,7 @@ describe('status and Behance images', () => {
       'https://cdn/projects/source/abc.crop.png'
     );
     assert.equal(
-      behanceCovers.get('123456'),
+      behanceCovers.byProjectId.get('123456')?.originalImageUrl,
       'https://mir-s3-cdn-cf.behance.net/projects/source/abc.Y3JvcCw4MDgsNjMyLDAsMA.png'
     );
   });
@@ -258,6 +259,72 @@ describe('status and Behance images', () => {
     assert.ok(problems.some((problem) => problem.includes("project 999 isn't in the Behance feed")));
     assert.ok(problems.some((problem) => problem.includes('behance.net/gallery/<id>')));
     assert.ok(problems.some((problem) => problem.includes('unknown "status" "draft"')));
+  });
+});
+
+describe('Behance title match', () => {
+  const feedItem = (projectId: string, title: string): FeedEntry<FeedType.Behance> => ({
+    title,
+    link: `https://www.behance.net/gallery/${projectId}/x`,
+    date: '2026-01-01',
+    content: `<img src="https://cdn/projects/404/${projectId}.png">`,
+    snippet: '',
+    type: FeedType.Behance,
+  });
+  const behanceCovers = buildBehanceCoverIndex([
+    feedItem('1', 'Inbetween: Visual Selection'),
+    feedItem('2', 'Explicit project'),
+    feedItem('3', 'Twin'),
+    feedItem('4', 'twin!'),
+  ]);
+
+  it('applies local image, then explicit link, then title match', () => {
+    const items = mergeResearch(
+      [],
+      {
+        entries: [
+          { id: 'local', title: 'Inbetween visual selection', year: 3, image: '/l.jpg', behanceProjectUrl: '2' },
+          { id: 'linked', title: 'INBETWEEN — visual selection', year: 2, behanceProjectUrl: '2' },
+          { id: 'matched', title: 'inbetween visual  SELECTION', year: 1 },
+        ],
+      },
+      behanceCovers
+    );
+    assert.deepEqual(
+      items.map((item) => [item.id, item.imageSource, item.behanceProjectUrl]),
+      [
+        ['local', 'local', undefined],
+        ['linked', 'behance', 'https://www.behance.net/gallery/2/x'],
+        ['matched', 'behance-title', 'https://www.behance.net/gallery/1/x'],
+      ]
+    );
+    assert.equal(items[2].image, 'https://cdn/projects/source/1.png');
+  });
+
+  it('matches OpenAlex titles too, and can be switched off per entry', () => {
+    const work: OpenAlexWork = { openalexId: 'W5', title: 'Inbetween: Visual Selection', authors: [] };
+    assert.equal(mergeResearch([work], { entries: [{ id: 'oa', openalexId: 'W5' }] }, behanceCovers).length, 1);
+    assert.equal(
+      mergeResearch([work], { entries: [{ id: 'oa', openalexId: 'W5', behanceTitleMatch: false }] }, behanceCovers)
+        .length,
+      0
+    );
+  });
+
+  it('skips titles shared by several projects and reports matches', () => {
+    assert.equal(mergeResearch([], { entries: [{ id: 't', title: 'Twin', year: 1 }] }, behanceCovers).length, 0);
+    const notes = describeBehanceTitleMatches(
+      { entries: [{ id: 'm', title: 'inbetween visual selection' }] },
+      [],
+      behanceCovers
+    );
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /gallery\/1/);
+    const problems = findResearchFileProblems(
+      { entries: [{ id: 'm', title: 'inbetween visual selection', year: 1 }] },
+      { currentWorks: [], openAlexEnabled: false, behanceCovers, publicFileExists: () => true }
+    );
+    assert.deepEqual(problems, []);
   });
 });
 

@@ -47,7 +47,9 @@ Set `OPENALEX_AUTHOR_ID` (your author ID from [openalex.org](https://openalex.or
 **Only papers listed in `content/research.json` with an `image` are shown**, so nothing OpenAlex attributes to you appears unreviewed. Fields set in the file override OpenAlex's. Entries without `openalexId`/`doi` are manual papers and need their own `title` (and `year` when published), plus `authors`, `venue`, `abstract` as needed.
 
 - `status`: `"published"` (default), `"under-review"` or `"wip"`. Every status is included in `research.items`; the page decides how to group them. Unpublished work is usually a manual entry.
-- `behanceProjectUrl`: a Behance project (`https://www.behance.net/gallery/<id>/…` or just the ID) whose cover becomes the image, using the original, uncropped upload (`/projects/source/`). The project must be in your Behance feed (`BEHANCE_USERNAME`); no extra requests are made. A local `image` takes precedence; either one counts as having an image.
+- `behanceProjectUrl`: a Behance project (`https://www.behance.net/gallery/<id>/…` or just the ID) whose cover becomes the image, using the original, uncropped upload (`/projects/source/`). The project must be in your Behance feed (`BEHANCE_USERNAME`); no extra requests are made. A local `image` takes precedence.
+- Automatic match: with neither `image` nor `behanceProjectUrl`, the cover of the Behance project whose title matches the paper's title (case, punctuation and whitespace ignored; titles shared by several projects are skipped) is used. Set `"behanceTitleMatch": false` to switch it off for an entry. In `npm run dev` the log says where each image came from, and `npm run research:check` lists every title match so a wrong one is easy to spot.
+- Order: local `image`, then `behanceProjectUrl`, then the title match. Any of them counts as having an image.
 
 ```json
 {
@@ -67,7 +69,7 @@ Set `OPENALEX_AUTHOR_ID` (your author ID from [openalex.org](https://openalex.or
 }
 ```
 
-`image` and `pdf` are paths under `public/` (put the files in `public/images/research/` and `public/research/`); the PDF is served by the site itself, ready to download. Each item also gets `title`, `authors`, `year`, `venue`, `abstract` and `doiUrl` from OpenAlex, plus `status` and `imageSource` (`"local"` or `"behance"`). Types: `lib/research-types.ts`.
+`image` and `pdf` are paths under `public/` (put the files in `public/images/research/` and `public/research/`); the PDF is served by the site itself, ready to download. Each item also gets `title`, `authors`, `year`, `venue`, `abstract` and `doiUrl` from OpenAlex, plus `status`, `imageSource` (`"local"`, `"behance"` or `"behance-title"`) and, for Behance images, `behanceProjectUrl`. Types: `lib/research-types.ts`.
 
 A work-in-progress entry with a Behance cover:
 

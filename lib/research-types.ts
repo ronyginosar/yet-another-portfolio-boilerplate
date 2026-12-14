@@ -62,7 +62,7 @@ export interface ResearchFileEntry {
   status?: ResearchStatus;
   /**
    * Image path under public/, e.g. "/images/research/parametric-habitat.jpg".
-   * An entry needs an image (this or `behanceProjectUrl`) to be shown.
+   * An entry needs an image (this, `behanceProjectUrl` or a Behance title match) to be shown.
    */
   image?: string;
   /**
@@ -72,6 +72,12 @@ export interface ResearchFileEntry {
    * (BEHANCE_USERNAME). A local `image` takes precedence.
    */
   behanceProjectUrl?: string;
+  /**
+   * Without `image` or `behanceProjectUrl`, the cover of the Behance project
+   * with the same title (case, punctuation and whitespace ignored) is used.
+   * Set to false to switch that off for this entry.
+   */
+  behanceTitleMatch?: boolean;
   /** Downloadable PDF path under public/, e.g. "/research/parametric-habitat.pdf". */
   pdf?: string;
   /** Extra links (project page, video…), shown after the DOI link. */
@@ -110,8 +116,13 @@ export interface ResearchItem {
    * Always set: entries without one are not shown.
    */
   image: string;
-  /** Where `image` comes from. */
-  imageSource: 'local' | 'behance';
+  /**
+   * Where `image` comes from: "local" (`image`), "behance" (`behanceProjectUrl`)
+   * or "behance-title" (a Behance project with the same title).
+   */
+  imageSource: 'local' | 'behance' | 'behance-title';
+  /** The Behance project the image came from, when it came from Behance. */
+  behanceProjectUrl?: string;
   /** Downloadable PDF path under public/, if any. */
   pdf?: string;
   /** https://doi.org/… link, when the paper has a DOI. */

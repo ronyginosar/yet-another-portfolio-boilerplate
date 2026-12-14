@@ -24,13 +24,14 @@
 import { appendFileSync, existsSync, promises as fileSystem } from 'fs';
 import path from 'path';
 import { parseArgs } from 'util';
-import { buildBehanceCoverIndex } from '../../lib/behance-covers';
+import { buildBehanceCoverIndex, type BehanceCoverIndex } from '../../lib/behance-covers';
 import { getOpenAlexWorks } from '../../lib/openalex';
 import { getBahanceWorks } from '../../lib/rss-service';
-import { BehanceCoverIndex, readResearchFile } from '../../lib/research';
+import { readResearchFile } from '../../lib/research';
 import type { OpenAlexWork } from '../../lib/research-types';
 import { fetchScholarTitles } from './google-scholar';
 import {
+  describeBehanceTitleMatches,
   findOpenAlexChanges,
   findResearchFileProblems,
   findTitlesMissingElsewhere,
@@ -143,6 +144,13 @@ const main = async (): Promise<void> => {
   });
   reportLines.push('', '## content/research.json');
   reportLines.push(...(fileProblems.length > 0 ? fileProblems.map((problem) => `- ${problem}`) : ['All good.']));
+  if (behanceCovers) {
+    const titleMatchNotes = describeBehanceTitleMatches(researchFile, currentWorks, behanceCovers);
+    if (titleMatchNotes.length > 0) {
+      reportLines.push('', 'Images matched by title (check they are the right projects):');
+      reportLines.push(...titleMatchNotes.map((note) => `- ${note}`));
+    }
+  }
 
   // 3. Google Scholar, on request.
   if (options.scholar) {
