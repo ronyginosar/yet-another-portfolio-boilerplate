@@ -44,7 +44,10 @@ The PDF parser (`scripts/linkedin/linkedin-pdf-reader.ts`) depends on LinkedIn's
 
 Set `OPENALEX_AUTHOR_ID` (your author ID from [openalex.org](https://openalex.org), e.g. `A5009182621`) in `.env.local` and on your host. The page then receives `research.items`: your papers from OpenAlex merged with `content/research.json`, refreshed with the other sources (daily).
 
-**Only papers listed in `content/research.json` with an `image` are shown**, so nothing OpenAlex attributes to you appears unreviewed. Fields set in the file override OpenAlex's. Entries without `openalexId`/`doi` are manual papers and need their own `title` and `year`.
+**Only papers listed in `content/research.json` with an `image` are shown**, so nothing OpenAlex attributes to you appears unreviewed. Fields set in the file override OpenAlex's. Entries without `openalexId`/`doi` are manual papers and need their own `title` (and `year` when published), plus `authors`, `venue`, `abstract` as needed.
+
+- `status`: `"published"` (default), `"under-review"` or `"wip"`. Every status is included in `research.items`; the page decides how to group them. Unpublished work is usually a manual entry.
+- `behanceProjectUrl`: a Behance project (`https://www.behance.net/gallery/<id>/…` or just the ID) whose cover becomes the image, using the original, uncropped upload (`/projects/source/`). The project must be in your Behance feed (`BEHANCE_USERNAME`); no extra requests are made. A local `image` takes precedence; either one counts as having an image.
 
 ```json
 {
@@ -52,6 +55,7 @@ Set `OPENALEX_AUTHOR_ID` (your author ID from [openalex.org](https://openalex.or
     {
       "id": "parametric-habitat",
       "openalexId": "W2807936273",
+      "status": "published",
       "image": "/images/research/parametric-habitat.jpg",
       "pdf": "/research/parametric-habitat.pdf",
       "links": [{ "label": "project page", "href": "https://example.com" }],
@@ -63,7 +67,13 @@ Set `OPENALEX_AUTHOR_ID` (your author ID from [openalex.org](https://openalex.or
 }
 ```
 
-`image` and `pdf` are paths under `public/` (put the files in `public/images/research/` and `public/research/`); the PDF is served by the site itself, ready to download. Each item also gets `title`, `authors`, `year`, `venue`, `abstract` and `doiUrl` from OpenAlex. Types: `lib/research-types.ts`.
+`image` and `pdf` are paths under `public/` (put the files in `public/images/research/` and `public/research/`); the PDF is served by the site itself, ready to download. Each item also gets `title`, `authors`, `year`, `venue`, `abstract` and `doiUrl` from OpenAlex, plus `status` and `imageSource` (`"local"` or `"behance"`). Types: `lib/research-types.ts`.
+
+A work-in-progress entry with a Behance cover:
+
+```json
+{ "id": "new-study", "status": "wip", "title": "Working title", "authors": ["You"], "behanceProjectUrl": "https://www.behance.net/gallery/123456/Project" }
+```
 
 `npm run research:check` lists what changed on OpenAlex since the last snapshot (`content/research-openalex.json`) and what the file is missing (papers not added yet, missing image/PDF files, unknown IDs). `--scholar` also compares your Google Scholar profile (`GOOGLE_SCHOLAR_USER_ID`); Scholar often blocks servers, so run that one on your own computer if the workflow can't. The **Research check** workflow (`.github/workflows/research-check.yml`) runs it weekly and opens a pull request when OpenAlex changed, so GitHub emails you; twice a year it adds the Scholar comparison and opens an issue if anything needs attention. Setup steps are at the top of that file.
 

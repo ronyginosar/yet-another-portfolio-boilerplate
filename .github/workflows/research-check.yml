@@ -17,6 +17,7 @@
 #   OPENALEX_AUTHOR_ID = your OpenAlex author ID (e.g. A5009182621).
 # - Optional, for the Scholar cross-check: the Actions secret GOOGLE_SCHOLAR_USER_ID
 #   (the `user=` value of your Scholar profile URL).
+# - Optional, if entries use `behanceProjectUrl`: the variable BEHANCE_USERNAME.
 # - Settings → Actions → General → Workflow permissions:
 #   tick "Allow GitHub Actions to create and approve pull requests".
 # - Optional: the SYNC_TOKEN secret (see sync-from-boilerplate.yml) so CI also runs on the PR.
@@ -66,6 +67,8 @@ jobs:
         env:
           OPENALEX_AUTHOR_ID: ${{ vars.OPENALEX_AUTHOR_ID }}
           GOOGLE_SCHOLAR_USER_ID: ${{ secrets.GOOGLE_SCHOLAR_USER_ID }}
+          # Optional: checks that entries using `behanceProjectUrl` have a cover.
+          BEHANCE_USERNAME: ${{ vars.BEHANCE_USERNAME }}
         run: |
           scholar_flag=""
           if [ "$INCLUDE_SCHOLAR" = "true" ]; then scholar_flag="--scholar"; fi

@@ -5,8 +5,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { normalizeDoi, rebuildAbstract, toOpenAlexWork, toShortOpenAlexId } from '../lib/openalex';
+import { buildBehanceCoverIndex, getBehanceProjectId, toOriginalCoverUrl } from '../lib/behance-covers';
 import { findUnlistedWorks, mergeResearch } from '../lib/research';
 import type { OpenAlexWork, ResearchFile } from '../lib/research-types';
+import { FeedType, type FeedEntry } from '../lib/rss-service';
 import { parseScholarTitles } from '../scripts/research/google-scholar';
 import {
   findOpenAlexChanges,
@@ -161,19 +163,101 @@ describe('findResearchFileProblems', () => {
         { id: 'habitat', openalexId: 'W1', hidden: true },
       ],
     };
-    const problems = findResearchFileProblems(
-      researchFile,
-      [habitatWork, inbetweenWork],
-      true,
-      (publicPath) => publicPath === '/images/habitat.jpg'
-    );
+    const problems = findResearchFileProblems(researchFile, {
+      currentWorks: [habitatWork, inbetweenWork],
+      openAlexEnabled: true,
+      publicFileExists: (publicPath) => publicPath === '/images/habitat.jpg',
+    });
     assert.equal(problems.length, 6, problems.join('\n'));
     assert.match(problems[0], /Not on the site yet: “Inbetween”/);
     assert.ok(problems.some((problem) => problem.includes('public/missing.pdf')));
     assert.ok(problems.some((problem) => problem.includes("doesn't list W99")));
-    assert.ok(problems.some((problem) => problem.includes('needs its own "title" and "year"')));
+    assert.ok(problems.some((problem) => problem.includes('needs a "year"')));
     assert.ok(problems.some((problem) => problem.includes('used twice')));
     assert.ok(problems.some((problem) => problem.includes('should start with "/"')));
+  });
+});
+
+describe('status and Behance images', () => {
+  const behanceFeed: FeedEntry<FeedType.Behance>[] = [
+    {
+      title: 'Specimen',
+      link: 'https://www.behance.net/gallery/123456/Specimen?tracking_source=feed',
+      date: '2026-01-01',
+      content: '<img src="https://mir-s3-cdn-cf.behance.net/projects/404/abc.Y3JvcCw4MDgsNjMyLDAsMA.png"><p>text</p>',
+      snippet: '',
+      type: FeedType.Behance,
+    },
+  ];
+  const behanceCovers = buildBehanceCoverIndex(behanceFeed);
+
+  it('reads project IDs and original cover addresses', () => {
+    assert.equal(getBehanceProjectId('https://www.behance.net/gallery/123456/Specimen'), '123456');
+    assert.equal(getBehanceProjectId(' 123456 '), '123456');
+    assert.equal(getBehanceProjectId('https://example.com/x'), undefined);
+    assert.equal(
+      toOriginalCoverUrl('https://cdn/projects/808/abc.crop.png'),
+      'https://cdn/projects/source/abc.crop.png'
+    );
+    assert.equal(
+      behanceCovers.get('123456'),
+      'https://mir-s3-cdn-cf.behance.net/projects/source/abc.Y3JvcCw4MDgsNjMyLDAsMA.png'
+    );
+  });
+
+  it('shows manual WIP and under-review entries, with Behance or local images', () => {
+    const items = mergeResearch(
+      [],
+      {
+        entries: [
+          {
+            id: 'wip',
+            status: 'wip',
+            title: 'Ongoing',
+            behanceProjectUrl: 'https://www.behance.net/gallery/123456/Specimen',
+          },
+          {
+            id: 'review',
+            status: 'under-review',
+            title: 'Submitted',
+            year: 2026,
+            authors: ['A'],
+            image: '/r.jpg',
+            behanceProjectUrl: '123456',
+          },
+          { id: 'not-in-feed', status: 'wip', title: 'Elsewhere', behanceProjectUrl: '999' },
+          { id: 'published', title: 'Old', year: 2010, image: '/o.jpg' },
+        ],
+      },
+      behanceCovers
+    );
+    assert.deepEqual(
+      items.map((item) => [item.id, item.status, item.imageSource]),
+      [
+        ['review', 'under-review', 'local'],
+        ['published', 'published', 'local'],
+        ['wip', 'wip', 'behance'],
+      ]
+    );
+    assert.match(items[2].image, /\/projects\/source\//);
+  });
+
+  it('checks status, year rules and Behance projects', () => {
+    const problems = findResearchFileProblems(
+      {
+        entries: [
+          { id: 'wip', status: 'wip', title: 'Ongoing', behanceProjectUrl: '123456' },
+          { id: 'missing', status: 'wip', title: 'Gone', behanceProjectUrl: '999' },
+          { id: 'bad-url', title: 'Bad', year: 2020, behanceProjectUrl: 'https://example.com' },
+          { id: 'odd', status: 'draft' as never, title: 'Odd', image: '/o.jpg' },
+        ],
+      },
+      { currentWorks: [], openAlexEnabled: false, behanceCovers, publicFileExists: () => true }
+    );
+    assert.equal(problems.length, 3, problems.join('\n'));
+    assert.ok(problems.some((problem) => problem.includes("project 999 isn't in the Behance feed")));
+    assert.ok(problems.some((problem) => problem.includes('behance.net/gallery/<id>')));
+    assert.ok(problems.some((problem) => problem.includes('unknown "status" "draft"')));
   });
 });
 

@@ -3,8 +3,9 @@
  * since the last snapshot, and what `content/research.json` is missing.
  * No I/O here, so it can be unit-tested (tests/research.test.ts).
  */
-import { findMatchingWork, findUnlistedWorks, isLinkedToOpenAlex } from '../../lib/research';
-import type { OpenAlexWork, ResearchFile } from '../../lib/research-types';
+import { getBehanceProjectId } from '../../lib/behance-covers';
+import { BehanceCoverIndex, findMatchingWork, findUnlistedWorks, isLinkedToOpenAlex } from '../../lib/research';
+import { RESEARCH_STATUSES, type OpenAlexWork, type ResearchFile } from '../../lib/research-types';
 
 /** The last acknowledged OpenAlex state, committed as content/research-openalex.json. */
 export interface OpenAlexSnapshot {
@@ -75,15 +76,22 @@ export const findOpenAlexChanges = (snapshotWorks: OpenAlexWork[], currentWorks:
 export const hasOpenAlexChanges = (changes: OpenAlexChanges): boolean =>
   changes.addedWorks.length + changes.removedWorks.length + changes.changedWorks.length > 0;
 
-/**
- * Things to fix in `content/research.json`, as human-readable lines.
- * `publicFileExists` says whether a path under public/ exists (injected for tests).
- */
+/** What the file check needs to know besides the file itself. */
+export interface ResearchFileCheckContext {
+  /** Works OpenAlex lists now. */
+  currentWorks: OpenAlexWork[];
+  /** False when OPENALEX_AUTHOR_ID is unset (linked entries can't be verified). */
+  openAlexEnabled: boolean;
+  /** Covers from the Behance feed; undefined when Behance is off or couldn't be read. */
+  behanceCovers?: BehanceCoverIndex;
+  /** Whether a path under public/ exists (injected for tests). */
+  publicFileExists: (publicPath: string) => boolean;
+}
+
+/** Things to fix in `content/research.json`, as human-readable lines. */
 export const findResearchFileProblems = (
   researchFile: ResearchFile,
-  currentWorks: OpenAlexWork[],
-  openAlexEnabled: boolean,
-  publicFileExists: (publicPath: string) => boolean
+  { currentWorks, openAlexEnabled, behanceCovers, publicFileExists }: ResearchFileCheckContext
 ): string[] => {
   const problems: string[] = [];
   const seenIds = new Set<string>();
@@ -101,14 +109,30 @@ export const findResearchFileProblems = (
     seenIds.add(entry.id);
     if (entry.hidden) continue;
 
+    const status = entry.status ?? 'published';
+    if (!RESEARCH_STATUSES.includes(status)) {
+      problems.push(`${entryName}: unknown "status" "${status}" (use ${RESEARCH_STATUSES.join(', ')}).`);
+    }
     if (isLinkedToOpenAlex(entry) && openAlexEnabled && !findMatchingWork(entry, currentWorks)) {
       problems.push(`${entryName}: OpenAlex doesn't list ${entry.openalexId ?? entry.doi} (any more). Check the ID.`);
     }
-    if (!isLinkedToOpenAlex(entry) && (!entry.title || !entry.year)) {
-      problems.push(`${entryName}: a manual entry (no openalexId/doi) needs its own "title" and "year".`);
+    if (!isLinkedToOpenAlex(entry)) {
+      if (!entry.title) problems.push(`${entryName}: a manual entry (no openalexId/doi) needs its own "title".`);
+      if (!entry.year && status === 'published') {
+        problems.push(`${entryName}: a published manual entry needs a "year".`);
+      }
     }
-    if (!entry.image) {
-      problems.push(`${entryName}: not shown, it has no "image".`);
+
+    if (entry.behanceProjectUrl) {
+      const projectId = getBehanceProjectId(entry.behanceProjectUrl);
+      if (!projectId) {
+        problems.push(`${entryName}: "behanceProjectUrl" isn't a behance.net/gallery/<id>/… address or an ID.`);
+      } else if (!entry.image && behanceCovers && !behanceCovers.has(projectId)) {
+        problems.push(`${entryName}: Behance project ${projectId} isn't in the Behance feed, so it has no image.`);
+      }
+    }
+    if (!entry.image && !entry.behanceProjectUrl) {
+      problems.push(`${entryName}: not shown, it has no "image" or "behanceProjectUrl".`);
     }
     for (const [fieldName, publicPath] of [
       ['image', entry.image],

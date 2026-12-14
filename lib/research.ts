@@ -1,5 +1,6 @@
 import { promises as fileSystem } from 'fs';
 import path from 'path';
+import { getBehanceProjectId } from './behance-covers';
 import { normalizeDoi, toShortOpenAlexId } from './openalex';
 import type { OpenAlexWork, ResearchFile, ResearchFileEntry, ResearchItem } from './research-types';
 
@@ -48,12 +49,34 @@ export const findMatchingWork = (entry: ResearchFileEntry, works: OpenAlexWork[]
 /** True when the entry is tied to OpenAlex (as opposed to a manual paper). */
 export const isLinkedToOpenAlex = (entry: ResearchFileEntry): boolean => Boolean(entry.openalexId || entry.doi);
 
+/** Covers from the Behance feed, keyed by project ID (see lib/behance-covers.ts). */
+export type BehanceCoverIndex = ReadonlyMap<string, string>;
+
+/**
+ * The image an entry shows: its local `image`, else its Behance project's
+ * original cover (when that project is in the feed), else none.
+ */
+export const resolveResearchImage = (
+  entry: ResearchFileEntry,
+  behanceCovers: BehanceCoverIndex
+): Pick<ResearchItem, 'image' | 'imageSource'> | undefined => {
+  if (entry.image) return { image: entry.image, imageSource: 'local' };
+  const projectId = entry.behanceProjectUrl ? getBehanceProjectId(entry.behanceProjectUrl) : undefined;
+  const behanceCoverUrl = projectId ? behanceCovers.get(projectId) : undefined;
+  return behanceCoverUrl ? { image: behanceCoverUrl, imageSource: 'behance' } : undefined;
+};
+
 /**
  * Builds one item from a file entry and its OpenAlex work (if any).
  * Returns undefined when the entry shouldn't be shown.
  */
-const toResearchItem = (entry: ResearchFileEntry, work: OpenAlexWork | undefined): ResearchItem | undefined => {
-  if (entry.hidden || !entry.image) return undefined;
+const toResearchItem = (
+  entry: ResearchFileEntry,
+  work: OpenAlexWork | undefined,
+  behanceCovers: BehanceCoverIndex
+): ResearchItem | undefined => {
+  const resolvedImage = resolveResearchImage(entry, behanceCovers);
+  if (entry.hidden || !resolvedImage) return undefined;
   // A linked entry whose paper OpenAlex no longer lists (or that is switched
   // off) is shown only if the file carries the essentials itself.
   const title = entry.title ?? work?.title;
@@ -68,7 +91,8 @@ const toResearchItem = (entry: ResearchFileEntry, work: OpenAlexWork | undefined
     venue: entry.venue ?? work?.venue,
     abstract: entry.abstract ?? work?.abstract,
     citation: entry.citation,
-    image: entry.image,
+    status: entry.status ?? 'published',
+    ...resolvedImage,
     pdf: entry.pdf,
     doiUrl: doi ? `https://doi.org/${doi}` : undefined,
     links: entry.links ?? [],
@@ -91,13 +115,19 @@ const compareResearchItems = (
  * Merges OpenAlex works with `content/research.json` into the items to show.
  *
  * Only file entries become items: an OpenAlex work with no entry (or one without
- * an `image`) stays off the site until you add it, so a paper OpenAlex wrongly
+ * an image) stays off the site until you add it, so a paper OpenAlex wrongly
  * attributes to you never appears unreviewed. `npm run research:check` lists them.
+ * Every status ("published", "under-review", "wip") is included; the page
+ * decides how to group them.
  */
-export const mergeResearch = (works: OpenAlexWork[], researchFile: ResearchFile): ResearchItem[] =>
+export const mergeResearch = (
+  works: OpenAlexWork[],
+  researchFile: ResearchFile,
+  behanceCovers: BehanceCoverIndex = new Map()
+): ResearchItem[] =>
   researchFile.entries
     .map((entry): [ResearchItem | undefined, number | undefined] => [
-      toResearchItem(entry, findMatchingWork(entry, works)),
+      toResearchItem(entry, findMatchingWork(entry, works), behanceCovers),
       entry.order,
     ])
     .filter((pair): pair is [ResearchItem, number | undefined] => pair[0] !== undefined)
