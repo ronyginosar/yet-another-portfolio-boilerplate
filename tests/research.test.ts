@@ -256,7 +256,7 @@ describe('status and Behance images', () => {
       { currentWorks: [], openAlexEnabled: false, behanceCovers, publicFileExists: () => true }
     );
     assert.equal(problems.length, 3, problems.join('\n'));
-    assert.ok(problems.some((problem) => problem.includes("project 999 isn't in the Behance feed")));
+    assert.ok(problems.some((problem) => problem.includes('project 999 has no public cover')));
     assert.ok(problems.some((problem) => problem.includes('behance.net/gallery/<id>')));
     assert.ok(problems.some((problem) => problem.includes('unknown "status" "draft"')));
   });

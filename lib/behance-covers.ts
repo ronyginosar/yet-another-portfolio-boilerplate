@@ -1,4 +1,5 @@
-import type { FeedEntry, FeedType } from './rss-service';
+import type { ResearchFile } from './research-types';
+import { getBehanceProjectEmbedHtml, type FeedEntry, type FeedType } from './rss-service';
 
 /**
  * Behance cover helpers: find a project's cover in the Behance RSS feed and
@@ -7,7 +8,8 @@ import type { FeedEntry, FeedType } from './rss-service';
  * Behance cover addresses look like `/projects/404/<id>.<crop>.<ext>`, where
  * `<crop>` encodes the part of the upload chosen as the cover. The same file
  * name under `/projects/source/` is the whole upload at full size.
- * No extra requests: everything comes from the feed the site already fetches.
+ * Feed projects need no extra requests. Projects older than the feed's 12
+ * that an entry links explicitly are read from their embed page, one request each.
  */
 
 const COVER_SIZE_SEGMENT = /\/projects\/[^/]+\//;
@@ -125,3 +127,67 @@ export const buildBehanceCoverIndex = (works: FeedEntry<FeedType.Behance>[]): Be
     byNormalizedMainTitle: keepUniqueKeys(coversByMainTitle),
   };
 };
+
+/** Escapes a string for use inside a RegExp. */
+const escapeForRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Reads a project's cover from its embed page HTML: the first Behance CDN
+ * image whose file name contains the project ID, as its original upload.
+ * Undefined when the page has no such image (a project that isn't public).
+ */
+export const parseBehanceEmbedCover = (embedHtml: string, projectId: string): BehanceCover | undefined => {
+  const coverPattern = new RegExp(
+    `https://[^"'\\s]+/projects/[^/"'\\s]+/[0-9a-f]*${escapeForRegExp(projectId)}\\.[^"'\\s,]+`,
+    'i'
+  );
+  const coverUrl = embedHtml.match(coverPattern)?.[0];
+  if (!coverUrl) return undefined;
+  const pageTitle = embedHtml.match(/<title>([^<]*)<\/title>/i)?.[1] ?? '';
+  return {
+    projectId,
+    title: pageTitle.replace(/\s*::\s*Behance\s*$/i, '').trim(),
+    projectUrl: `https://www.behance.net/gallery/${projectId}`,
+    originalImageUrl: toOriginalCoverUrl(coverUrl),
+  };
+};
+
+/**
+ * Project IDs that shown entries link with `behanceProjectUrl` but that
+ * aren't in the feed index (older than its 12 newest projects). Entries with
+ * a local `image` are skipped: they don't need a cover.
+ */
+export const findLinkedProjectsOutsideFeed = (researchFile: ResearchFile, coverIndex: BehanceCoverIndex): string[] => {
+  const projectIds = researchFile.entries
+    .filter((entry) => !entry.hidden && !entry.image && entry.behanceProjectUrl)
+    .map((entry) => getBehanceProjectId(entry.behanceProjectUrl ?? ''))
+    .filter((projectId): projectId is string => projectId !== undefined && !coverIndex.byProjectId.has(projectId));
+  return Array.from(new Set(projectIds));
+};
+
+/**
+ * Covers of linked projects outside the feed, read from their embed pages in
+ * parallel. Projects without a public cover are left out (the research check
+ * reports them). Throws when Behance can't be reached.
+ */
+export const getBehanceCoversOutsideFeed = async (projectIds: string[]): Promise<BehanceCover[]> => {
+  const covers = await Promise.all(
+    projectIds.map(async (projectId) => parseBehanceEmbedCover(await getBehanceProjectEmbedHtml(projectId), projectId))
+  );
+  return covers.filter((cover): cover is BehanceCover => cover !== undefined);
+};
+
+/**
+ * The index plus extra covers, looked up by project ID only: title matching
+ * stays limited to the feed, so an explicit link never changes another entry's match.
+ */
+export const addCoversByProjectId = (
+  coverIndex: BehanceCoverIndex,
+  extraCovers: BehanceCover[]
+): BehanceCoverIndex => ({
+  ...coverIndex,
+  byProjectId: new Map([
+    ...Array.from(coverIndex.byProjectId.entries()),
+    ...extraCovers.map((cover): [string, BehanceCover] => [cover.projectId, cover]),
+  ]),
+});

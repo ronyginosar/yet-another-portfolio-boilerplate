@@ -128,7 +128,9 @@ export const findResearchFileProblems = (
       if (!projectId) {
         problems.push(`${entryName}: "behanceProjectUrl" isn't a behance.net/gallery/<id>/… address or an ID.`);
       } else if (!entry.image && behanceCovers && !behanceCovers.byProjectId.has(projectId)) {
-        problems.push(`${entryName}: Behance project ${projectId} isn't in the Behance feed, so it has no image.`);
+        problems.push(
+          `${entryName}: Behance project ${projectId} has no public cover (unpublished or deleted?), so it has no image.`
+        );
       }
     }
     const title = entry.title ?? findMatchingWork(entry, currentWorks)?.title;

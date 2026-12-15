@@ -1,4 +1,9 @@
-import { buildBehanceCoverIndex } from './behance-covers';
+import {
+  addCoversByProjectId,
+  buildBehanceCoverIndex,
+  findLinkedProjectsOutsideFeed,
+  getBehanceCoversOutsideFeed,
+} from './behance-covers';
 import { createLogger } from './logger';
 import { getOpenAlexWorks } from './openalex';
 import { mergeResearch, readResearchFile } from './research';
@@ -50,11 +55,19 @@ export const loadPortfolioData = async (): Promise<DataProps> => {
     readResearchFile(),
   ]);
 
+  // Research entries can link Behance projects older than the feed's 12; read
+  // those covers from their embed pages (one request each, only when needed).
+  const feedCoverIndex = buildBehanceCoverIndex(worksResult.entries);
+  const olderCoversResult = await settle(
+    getBehanceCoversOutsideFeed(findLinkedProjectsOutsideFeed(researchFile, feedCoverIndex))
+  );
+
   const failedSources = Object.entries({
     github: projectsResult,
     behance: worksResult,
     medium: articlesResult,
     openalex: openAlexResult,
+    'behance (linked research covers)': olderCoversResult,
   })
     .filter(([, sourceResult]) => sourceResult.error !== undefined)
     .map(([sourceName, sourceResult]) => {
@@ -72,7 +85,11 @@ export const loadPortfolioData = async (): Promise<DataProps> => {
     articles: articlesResult.entries,
     resume,
     research: {
-      items: mergeResearch(openAlexResult.entries, researchFile, buildBehanceCoverIndex(worksResult.entries)),
+      items: mergeResearch(
+        openAlexResult.entries,
+        researchFile,
+        addCoversByProjectId(feedCoverIndex, olderCoversResult.entries)
+      ),
       openAlexWorkCount: openAlexResult.entries.length,
     },
   };
