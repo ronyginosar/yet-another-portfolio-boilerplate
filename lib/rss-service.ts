@@ -84,6 +84,22 @@ export const getBahanceWorks = async (): Promise<FeedEntry<FeedType.Behance>[]> 
 };
 
 /**
+ * The HTML of a Behance project's embed page (behance.net/embed/project/<id>),
+ * which names the project and its cover. Unlike project pages, which answer
+ * scripts with HTTP 403, embed pages are meant to be loaded by other sites.
+ * Used for linked projects older than the 12 the RSS feed lists. A project
+ * that isn't public still answers 200, with no cover in it. Throws on HTTP errors.
+ */
+export const getBehanceProjectEmbedHtml = async (projectId: string): Promise<string> => {
+  const embedUrl = `https://www.behance.net/embed/project/${encodeURIComponent(projectId)}`;
+  const response = await fetch(embedUrl, { headers: { 'User-Agent': FEED_READER_USER_AGENT } });
+  if (!response.ok) {
+    throw new Error(`Behance embed page for project ${projectId} responded with HTTP ${response.status}`);
+  }
+  return response.text();
+};
+
+/**
  * Headers for GitHub API requests. When the optional, server-only
  * `GITHUB_TOKEN` is set it's sent too, raising the limit from 60 to 5000
  * requests/hour. With one request per refresh the token is rarely needed.

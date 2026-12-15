@@ -68,8 +68,9 @@ export interface ResearchFileEntry {
   /**
    * A Behance project whose cover becomes the image, e.g.
    * "https://www.behance.net/gallery/123456/Title" (or just "123456"). Uses the
-   * original, uncropped upload. The project must be in the Behance feed
-   * (BEHANCE_USERNAME). A local `image` takes precedence.
+   * original, uncropped upload. Any public project works: those in the feed
+   * (its 12 newest) cost nothing, older ones one request to their embed page
+   * per refresh. A local `image` takes precedence.
    */
   behanceProjectUrl?: string;
   /**
