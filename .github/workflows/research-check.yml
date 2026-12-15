@@ -6,10 +6,10 @@
 #   title, an added abstract…), it opens or updates a pull request named
 #   "Research: OpenAlex changes" that updates the snapshot and lists the changes.
 #   GitHub emails you about the PR. Check the changes, add any new paper to
-#   content/research.json (with its image, optional PDF) on the same branch, and
+#   content/research.json (image and PDF optional) on the same branch, and
 #   merge. The merged snapshot is the new baseline for next week.
 # - 1 January and 1 July: the same check plus Google Scholar. If anything needs
-#   attention (Scholar papers missing elsewhere, entries without images, Scholar
+#   attention (Scholar papers missing elsewhere, papers not added yet, Scholar
 #   blocking the runner), it opens an issue, which GitHub also emails you.
 #
 # Setup, in the site repository:
@@ -81,7 +81,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           {
             echo "OpenAlex changed since the last merged snapshot. Check each change. New papers stay off the"
-            echo "site until \`content/research.json\` has an entry for them with an image: follow each paper's"
+            echo "site until \`content/research.json\` has an entry for them (an image is optional): follow each paper's"
             echo "checklist below, commit the entry (and image) to this branch, then merge."
             echo
             cat "$RUNNER_TEMP/research-report.md"

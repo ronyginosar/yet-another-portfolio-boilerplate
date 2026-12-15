@@ -29,9 +29,9 @@ describe('New paper checklist', () => {
     assert.match(checklist, /Venue: \*\*missing\*\*/);
     assert.match(checklist, /Abstract: \*\*missing\*\*/);
     assert.match(checklist, /2\. Add an image/);
-    assert.match(checklist, /3\. Hidden until it has an entry with an image/);
+    assert.match(checklist, /3\. Hidden until it has an entry\*\*/);
     assert.match(checklist, /"openalexId": "W9"/);
-    assert.match(checklist, /"image": "\/research\/soft-matter-2026\.jpg"/);
+    assert.doesNotMatch(checklist, /"image":/);
   });
 
   it('notes a Behance title match and an existing entry', () => {
@@ -50,7 +50,7 @@ describe('New paper checklist', () => {
     assert.doesNotMatch(matched, /"image":/);
 
     const listed = describeNewPaperChecklist(newWork, { entries: [{ id: 'soft', openalexId: 'W9' }] }, undefined);
-    assert.match(listed.join('\n'), /entry "soft" links it, but it stays off the site/);
+    assert.match(listed.join('\n'), /On the site\*\*: entry "soft" links it, without an image so far/);
     assert.ok(!listed.includes('```json'));
   });
 });

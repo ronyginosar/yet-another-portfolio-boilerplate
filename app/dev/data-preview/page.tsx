@@ -57,8 +57,8 @@ const DataPreviewPage = async () => {
         </h2>
         {research.items.length === 0 && (
           <p>
-            Nothing to show. Add entries with an `image` to content/research.json; `npm run research:check` lists the
-            papers OpenAlex knows.
+            Nothing to show. Add entries to content/research.json; `npm run research:check` lists the papers OpenAlex
+            knows.
           </p>
         )}
         {research.items.map((researchItem) => (

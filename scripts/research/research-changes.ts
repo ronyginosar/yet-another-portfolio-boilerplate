@@ -110,7 +110,7 @@ export const findResearchFileProblems = (
   for (const unlistedWork of findUnlistedWorks(currentWorks, researchFile)) {
     problems.push(
       `Not on the site yet: “${unlistedWork.title}” (${unlistedWork.year ?? 'no year'}, ${unlistedWork.openalexId}). ` +
-        'Add an entry with this openalexId and an image, or one with "hidden": true to skip it.'
+        'Add an entry with this openalexId (an image is optional), or one with "hidden": true to skip it.'
     );
   }
 
@@ -144,14 +144,6 @@ export const findResearchFileProblems = (
         );
       }
     }
-    const title = entry.title ?? findMatchingWork(entry, currentWorks)?.title;
-    const hasTitleMatch =
-      behanceCovers !== undefined && resolveResearchImage(entry, title, behanceCovers) !== undefined;
-    if (!entry.image && !entry.behanceProjectUrl && !hasTitleMatch) {
-      problems.push(
-        `${entryName}: not shown, it has no "image", "behanceProjectUrl" or Behance project with a matching title.`
-      );
-    }
     for (const [fieldName, publicPath] of [
       ['image', entry.image],
       ['pdf', entry.pdf],
@@ -168,6 +160,25 @@ export const findResearchFileProblems = (
 };
 
 export { normalizeTitle };
+
+/**
+ * Shown entries that have no image, as report lines (a reminder, not a
+ * problem: they're on the site, and the page draws them without one).
+ * `behanceCovers` is undefined when Behance is off or couldn't be read; then
+ * entries relying on Behance aren't listed, since their cover can't be checked.
+ */
+export const describeEntriesWithoutImage = (
+  researchFile: ResearchFile,
+  currentWorks: OpenAlexWork[],
+  behanceCovers: BehanceCoverIndex | undefined
+): string[] =>
+  researchFile.entries.flatMap((entry) => {
+    if (entry.hidden || entry.image) return [];
+    if (!behanceCovers && entry.behanceProjectUrl) return [];
+    const title = entry.title ?? findMatchingWork(entry, currentWorks)?.title;
+    if (behanceCovers && resolveResearchImage(entry, title, behanceCovers)) return [];
+    return [`Entry "${entry.id}": shown without an image. Add "image" or "behanceProjectUrl" if it should have one.`];
+  });
 
 /**
  * Entries whose image comes from a Behance project matched by title, as report
@@ -242,8 +253,8 @@ const describeWorkFields = (work: OpenAlexWork): string[] => {
 
 /**
  * A checklist for a paper that's new on OpenAlex, for the weekly PR (and so its
- * email): 1. verify the data, 2. add an image, 3. a reminder that it stays off
- * the site until it has an entry with an image, with an entry ready to paste.
+ * email): 1. verify the data, 2. add an image (optional), 3. a reminder that it
+ * stays off the site until it has an entry, with an entry ready to paste.
  * `behanceCovers` is undefined when Behance is off or couldn't be read.
  */
 export const describeNewPaperChecklist = (
@@ -265,24 +276,22 @@ export const describeNewPaperChecklist = (
         'will be used. Check it\'s the right one; otherwise set "image" or "behanceProjectUrl" (or "behanceTitleMatch": false).'
       : resolvedImage
         ? `- [x] **2. Image**: set (${resolvedImage.image}).`
-        : '- [ ] **2. Add an image**: put a file in `public/research/` and set `"image"` to its path, ' +
-          'or set `"behanceProjectUrl"` to a Behance project. Optional: a `"pdf"` the same way.';
+        : '- [ ] **2. Add an image** (optional: without one the paper is shown without an image): put a file in ' +
+          '`public/images/research/` and set `"image"` to its path, or set `"behanceProjectUrl"` to a Behance project. ' +
+          'Optional: a `"pdf"` the same way.';
 
   const visibilityStep = existingEntry?.hidden
     ? `- [x] **3. Not shown**: entry "${existingEntry.id}" has "hidden": true.`
-    : existingEntry && resolvedImage
-      ? `- [x] **3. On the site**: entry "${existingEntry.id}" links it and has an image.`
-      : existingEntry
-        ? `- [ ] **3. Hidden until it has an image**: entry "${existingEntry.id}" links it, but it stays off the site until step 2 is done.`
-        : '- [ ] **3. Hidden until it has an entry with an image**: it stays off the site until `content/research.json` ' +
-          'has an entry for it. Paste this into "entries", fill in the image, then merge this PR ' +
-          '(or add `"hidden": true` to keep it off the site):';
+    : existingEntry
+      ? `- [x] **3. On the site**: entry "${existingEntry.id}" links it${resolvedImage ? ' and has an image' : ', without an image so far'}.`
+      : '- [ ] **3. Hidden until it has an entry**: it stays off the site until `content/research.json` ' +
+        'has an entry for it. Paste this into "entries" (add an image if you have one), then merge this PR ' +
+        '(or add `"hidden": true` to keep it off the site):';
 
   const entryToPaste: ResearchFileEntry = {
     id: draftEntry.id,
     openalexId: work.openalexId,
     status: 'published',
-    ...(resolvedImage ? {} : { image: `/research/${draftEntry.id}.jpg` }),
   };
 
   return [

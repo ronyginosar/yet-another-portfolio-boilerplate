@@ -12,6 +12,7 @@ import { FeedType, type FeedEntry } from '../lib/rss-service';
 import { parseScholarTitles } from '../scripts/research/google-scholar';
 import {
   describeBehanceTitleMatches,
+  describeEntriesWithoutImage,
   findOpenAlexChanges,
   findResearchFileProblems,
   findTitlesMissingElsewhere,
@@ -90,12 +91,15 @@ describe('mergeResearch', () => {
     ],
   };
 
-  it('shows only entries with an image, not hidden, pinned first then newest', () => {
+  it('shows every entry but hidden ones, with or without an image, pinned first then newest', () => {
     const items = mergeResearch([habitatWork, inbetweenWork], researchFile);
     assert.deepEqual(
       items.map((item) => item.id),
-      ['pinned', 'inbetween', 'habitat', 'manual']
+      ['pinned', 'inbetween', 'no-image', 'habitat', 'manual']
     );
+    const imagelessItem = items.find((item) => item.id === 'no-image');
+    assert.equal(imagelessItem?.image, undefined);
+    assert.equal(imagelessItem?.imageSource, undefined);
   });
 
   it('takes OpenAlex fields, overridden by the file', () => {
@@ -238,9 +242,10 @@ describe('status and Behance images', () => {
         ['review', 'under-review', 'local'],
         ['published', 'published', 'local'],
         ['wip', 'wip', 'behance'],
+        ['not-in-feed', 'wip', undefined],
       ]
     );
-    assert.match(items[2].image, /\/projects\/source\//);
+    assert.match(items[2].image ?? '', /\/projects\/source\//);
   });
 
   it('checks status, year rules and Behance projects', () => {
@@ -259,6 +264,28 @@ describe('status and Behance images', () => {
     assert.ok(problems.some((problem) => problem.includes('project 999 has no public cover')));
     assert.ok(problems.some((problem) => problem.includes('behance.net/gallery/<id>')));
     assert.ok(problems.some((problem) => problem.includes('unknown "status" "draft"')));
+  });
+});
+
+describe('entries without an image', () => {
+  it('lists shown entries with no image as a reminder, not a problem', () => {
+    const researchFile: ResearchFile = {
+      entries: [
+        { id: 'plain', title: 'Plain', year: 2020 },
+        { id: 'pictured', title: 'Pictured', year: 2020, image: '/p.jpg' },
+        { id: 'skipped', title: 'Skipped', hidden: true },
+        { id: 'linked', title: 'Linked', year: 2020, behanceProjectUrl: '123' },
+      ],
+    };
+    const notes = describeEntriesWithoutImage(researchFile, [], undefined);
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /"plain": shown without an image/);
+    const problems = findResearchFileProblems(researchFile, {
+      currentWorks: [],
+      openAlexEnabled: false,
+      publicFileExists: () => true,
+    });
+    assert.deepEqual(problems, []);
   });
 });
 
@@ -303,16 +330,22 @@ describe('Behance title match', () => {
 
   it('matches OpenAlex titles too, and can be switched off per entry', () => {
     const work: OpenAlexWork = { openalexId: 'W5', title: 'Inbetween: Visual Selection', authors: [] };
-    assert.equal(mergeResearch([work], { entries: [{ id: 'oa', openalexId: 'W5' }] }, behanceCovers).length, 1);
     assert.equal(
-      mergeResearch([work], { entries: [{ id: 'oa', openalexId: 'W5', behanceTitleMatch: false }] }, behanceCovers)
-        .length,
-      0
+      mergeResearch([work], { entries: [{ id: 'oa', openalexId: 'W5' }] }, behanceCovers)[0].imageSource,
+      'behance-title'
+    );
+    assert.equal(
+      mergeResearch([work], { entries: [{ id: 'oa', openalexId: 'W5', behanceTitleMatch: false }] }, behanceCovers)[0]
+        .imageSource,
+      undefined
     );
   });
 
   it('skips titles shared by several projects and reports matches', () => {
-    assert.equal(mergeResearch([], { entries: [{ id: 't', title: 'Twin', year: 1 }] }, behanceCovers).length, 0);
+    assert.equal(
+      mergeResearch([], { entries: [{ id: 't', title: 'Twin', year: 1 }] }, behanceCovers)[0].image,
+      undefined
+    );
     const notes = describeBehanceTitleMatches(
       { entries: [{ id: 'm', title: 'inbetween visual selection' }] },
       [],

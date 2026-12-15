@@ -38,6 +38,7 @@ import type { OpenAlexWork, ResearchFile } from '../../lib/research-types';
 import { fetchScholarTitles } from './google-scholar';
 import {
   describeBehanceTitleMatches,
+  describeEntriesWithoutImage,
   describeNewPaperChecklist,
   findOpenAlexChanges,
   findResearchFileProblems,
@@ -73,7 +74,7 @@ const writeSnapshot = async (authorId: string, works: OpenAlexWork[]): Promise<v
 
 /**
  * Markdown lines describing the OpenAlex changes: removed and changed works as
- * a list, then a checklist per new paper (verify, add an image, it's hidden until then).
+ * a list, then a checklist per new paper (verify, add an image, it's hidden until it has an entry).
  */
 const describeChanges = (
   changes: OpenAlexChanges,
@@ -157,6 +158,11 @@ const main = async (): Promise<void> => {
   });
   reportLines.push('', '## content/research.json');
   reportLines.push(...(fileProblems.length > 0 ? fileProblems.map((problem) => `- ${problem}`) : ['All good.']));
+  const withoutImageNotes = describeEntriesWithoutImage(researchFile, currentWorks, behanceCovers);
+  if (withoutImageNotes.length > 0) {
+    reportLines.push('', 'Shown without an image:');
+    reportLines.push(...withoutImageNotes.map((note) => `- ${note}`));
+  }
   if (behanceCovers) {
     const titleMatchNotes = describeBehanceTitleMatches(researchFile, currentWorks, behanceCovers);
     if (titleMatchNotes.length > 0) {
