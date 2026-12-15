@@ -74,7 +74,9 @@ export interface ResearchFileEntry {
   behanceProjectUrl?: string;
   /**
    * Without `image` or `behanceProjectUrl`, the cover of the Behance project
-   * with the same title (case, punctuation and whitespace ignored) is used.
+   * with the same title (case, punctuation and whitespace ignored) is used,
+   * or failing that the one with the same main title, the part before ":" or
+   * " - " ("Inbetween" matches "Inbetween: Visual Selection in Parametric Design").
    * Set to false to switch that off for this entry.
    */
   behanceTitleMatch?: boolean;
@@ -118,7 +120,7 @@ export interface ResearchItem {
   image: string;
   /**
    * Where `image` comes from: "local" (`image`), "behance" (`behanceProjectUrl`)
-   * or "behance-title" (a Behance project with the same title).
+   * or "behance-title" (a Behance project with the same title or main title).
    */
   imageSource: 'local' | 'behance' | 'behance-title';
   /** The Behance project the image came from, when it came from Behance. */

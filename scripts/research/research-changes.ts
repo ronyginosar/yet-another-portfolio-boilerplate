@@ -136,7 +136,7 @@ export const findResearchFileProblems = (
       behanceCovers !== undefined && resolveResearchImage(entry, title, behanceCovers) !== undefined;
     if (!entry.image && !entry.behanceProjectUrl && !hasTitleMatch) {
       problems.push(
-        `${entryName}: not shown, it has no "image", "behanceProjectUrl" or Behance project with its title.`
+        `${entryName}: not shown, it has no "image", "behanceProjectUrl" or Behance project with a matching title.`
       );
     }
     for (const [fieldName, publicPath] of [
@@ -171,7 +171,7 @@ export const describeBehanceTitleMatches = (
     const resolvedImage = resolveResearchImage(entry, title, behanceCovers);
     if (resolvedImage?.imageSource !== 'behance-title') return [];
     return [
-      `Entry "${entry.id}": image from the Behance project with the same title (${resolvedImage.behanceProjectUrl}). ` +
+      `Entry "${entry.id}": image from the Behance project with a matching title (${resolvedImage.behanceProjectUrl}). ` +
         'If that\'s the wrong project, set "behanceTitleMatch": false or a "behanceProjectUrl".',
     ];
   });

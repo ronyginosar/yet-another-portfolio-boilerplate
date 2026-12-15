@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { normalizeDoi, rebuildAbstract, toOpenAlexWork, toShortOpenAlexId } from '../lib/openalex';
-import { buildBehanceCoverIndex, getBehanceProjectId, toOriginalCoverUrl } from '../lib/behance-covers';
+import { buildBehanceCoverIndex, getBehanceProjectId, getMainTitle, toOriginalCoverUrl } from '../lib/behance-covers';
 import { findUnlistedWorks, mergeResearch } from '../lib/research';
 import type { OpenAlexWork, ResearchFile } from '../lib/research-types';
 import { FeedType, type FeedEntry } from '../lib/rss-service';
@@ -325,6 +325,49 @@ describe('Behance title match', () => {
       { currentWorks: [], openAlexEnabled: false, behanceCovers, publicFileExists: () => true }
     );
     assert.deepEqual(problems, []);
+  });
+});
+
+describe('Behance main-title match', () => {
+  const feedItem = (projectId: string, title: string): FeedEntry<FeedType.Behance> => ({
+    title,
+    link: `https://www.behance.net/gallery/${projectId}/x`,
+    date: '2026-01-01',
+    content: `<img src="https://cdn/projects/404/${projectId}.png">`,
+    snippet: '',
+    type: FeedType.Behance,
+  });
+  const behanceCovers = buildBehanceCoverIndex([
+    feedItem('1', 'Inbetween: Visual Selection in Parametric Design'),
+    feedItem('2', 'Here Stood - Visual Interventions'),
+    feedItem('3', 'Here Stood'),
+    feedItem('4', 'Posters: One'),
+    feedItem('5', 'Posters – Two'),
+  ]);
+  const matchedProject = (title: string): string | undefined =>
+    mergeResearch([], { entries: [{ id: 'e', title, year: 1 }] }, behanceCovers)[0]?.behanceProjectUrl;
+
+  it('takes the part before ":" or a spaced dash, and keeps hyphenated words', () => {
+    assert.equal(getMainTitle('Inbetween: Visual Selection'), 'Inbetween');
+    assert.equal(getMainTitle('Here Stood - Visual Interventions'), 'Here Stood');
+    assert.equal(getMainTitle('Here Stood — Visual'), 'Here Stood');
+    assert.equal(getMainTitle('Self-Portrait'), 'Self-Portrait');
+    assert.equal(getMainTitle('No subtitle'), 'No subtitle');
+  });
+
+  it('matches a short title to a project with a subtitle, and the other way round', () => {
+    assert.equal(matchedProject('Inbetween'), 'https://www.behance.net/gallery/1/x');
+    assert.equal(matchedProject('Inbetween: A Different Subtitle'), 'https://www.behance.net/gallery/1/x');
+  });
+
+  it('prefers the exact title, and skips main titles shared by several projects', () => {
+    assert.equal(matchedProject('Here Stood'), 'https://www.behance.net/gallery/3/x');
+    assert.equal(matchedProject('Here Stood: Another Paper'), undefined);
+    assert.equal(matchedProject('Posters'), undefined);
+  });
+
+  it("doesn't match a word that only starts a title", () => {
+    assert.equal(matchedProject('Inbetween Visual'), undefined);
   });
 });
 

@@ -3,6 +3,7 @@ import path from 'path';
 import {
   EMPTY_BEHANCE_COVER_INDEX,
   getBehanceProjectId,
+  getMainTitle,
   normalizeTitle,
   type BehanceCoverIndex,
 } from './behance-covers';
@@ -67,7 +68,9 @@ export type ResolvedResearchImage = Pick<ResearchItem, 'image' | 'imageSource' |
  * 1. its local `image`;
  * 2. the cover of the Behance project named in `behanceProjectUrl` (if it's in the feed);
  * 3. the cover of the one Behance project whose title matches `title` (case,
- *    punctuation and whitespace ignored), unless `behanceTitleMatch` is false.
+ *    punctuation and whitespace ignored), or failing that, whose main title
+ *    (the part before ":" or " - ") matches `title`'s main title;
+ *    unless `behanceTitleMatch` is false.
  * Returns undefined when there's none.
  */
 export const resolveResearchImage = (
@@ -84,7 +87,9 @@ export const resolveResearchImage = (
   }
 
   if (entry.behanceTitleMatch === false || !title) return undefined;
-  const titleMatchCover = behanceCovers.byNormalizedTitle.get(normalizeTitle(title));
+  const titleMatchCover =
+    behanceCovers.byNormalizedTitle.get(normalizeTitle(title)) ??
+    behanceCovers.byNormalizedMainTitle.get(normalizeTitle(getMainTitle(title)));
   return titleMatchCover
     ? {
         image: titleMatchCover.originalImageUrl,
