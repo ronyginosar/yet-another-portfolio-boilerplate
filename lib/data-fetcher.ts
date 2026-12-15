@@ -1,3 +1,4 @@
+import { buildBehanceCoverIndex } from './behance-covers';
 import { createLogger } from './logger';
 import { getOpenAlexWorks } from './openalex';
 import { mergeResearch, readResearchFile } from './research';
@@ -71,7 +72,7 @@ export const loadPortfolioData = async (): Promise<DataProps> => {
     articles: articlesResult.entries,
     resume,
     research: {
-      items: mergeResearch(openAlexResult.entries, researchFile),
+      items: mergeResearch(openAlexResult.entries, researchFile, buildBehanceCoverIndex(worksResult.entries)),
       openAlexWorkCount: openAlexResult.entries.length,
     },
   };

@@ -10,6 +10,15 @@
  * lib/research.ts merges the two into `ResearchItem`s for the page.
  */
 
+/**
+ * Where a piece of research stands. "published" (the default) is a finished
+ * paper; "under-review" and "wip" are usually manual entries (no OpenAlex ID).
+ */
+export type ResearchStatus = 'published' | 'under-review' | 'wip';
+
+/** Every valid `status`, for validation. */
+export const RESEARCH_STATUSES: readonly ResearchStatus[] = ['published', 'under-review', 'wip'];
+
 /** A labelled link, e.g. `{ "label": "project page", "href": "https://…" }`. */
 export interface ResearchLink {
   label: string;
@@ -38,7 +47,9 @@ export interface OpenAlexWork {
  *
  * An entry linked to OpenAlex (`openalexId` or `doi`) only needs the fields
  * OpenAlex lacks; any other field set here overrides OpenAlex's value. An entry
- * with neither key is a manual paper, so it needs `title` and `year` itself.
+ * with neither key is a manual paper, so it needs its own `title` (and `year`
+ * when published). Work in progress and papers under review are manual entries
+ * with a `status`.
  */
 export interface ResearchFileEntry {
   /** Stable slug, e.g. "parametric-habitat". Also the name for its image and PDF. */
@@ -47,8 +58,28 @@ export interface ResearchFileEntry {
   openalexId?: string;
   /** DOI to match when there's no `openalexId`, with or without the https://doi.org/ prefix. */
   doi?: string;
-  /** Image path under public/, e.g. "/images/research/parametric-habitat.jpg". Required to be shown. */
+  /** "published" (default), "under-review" or "wip". */
+  status?: ResearchStatus;
+  /**
+   * Image path under public/, e.g. "/images/research/parametric-habitat.jpg".
+   * An entry needs an image (this, `behanceProjectUrl` or a Behance title match) to be shown.
+   */
   image?: string;
+  /**
+   * A Behance project whose cover becomes the image, e.g.
+   * "https://www.behance.net/gallery/123456/Title" (or just "123456"). Uses the
+   * original, uncropped upload. The project must be in the Behance feed
+   * (BEHANCE_USERNAME). A local `image` takes precedence.
+   */
+  behanceProjectUrl?: string;
+  /**
+   * Without `image` or `behanceProjectUrl`, the cover of the Behance project
+   * with the same title (case, punctuation and whitespace ignored) is used,
+   * or failing that the one with the same main title, the part before ":" or
+   * " - " ("Inbetween" matches "Inbetween: Visual Selection in Parametric Design").
+   * Set to false to switch that off for this entry.
+   */
+  behanceTitleMatch?: boolean;
   /** Downloadable PDF path under public/, e.g. "/research/parametric-habitat.pdf". */
   pdf?: string;
   /** Extra links (project page, video…), shown after the DOI link. */
@@ -81,8 +112,19 @@ export interface ResearchItem {
   venue?: string;
   abstract?: string;
   citation?: string;
-  /** Image path under public/. Always set: entries without one are not shown. */
+  status: ResearchStatus;
+  /**
+   * Image to show: a path under public/, or a Behance cover address (https://…).
+   * Always set: entries without one are not shown.
+   */
   image: string;
+  /**
+   * Where `image` comes from: "local" (`image`), "behance" (`behanceProjectUrl`)
+   * or "behance-title" (a Behance project with the same title or main title).
+   */
+  imageSource: 'local' | 'behance' | 'behance-title';
+  /** The Behance project the image came from, when it came from Behance. */
+  behanceProjectUrl?: string;
   /** Downloadable PDF path under public/, if any. */
   pdf?: string;
   /** https://doi.org/… link, when the paper has a DOI. */

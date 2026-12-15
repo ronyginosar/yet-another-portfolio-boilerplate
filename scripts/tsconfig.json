@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["**/*.ts", "../lib/resume-types.ts", "../lib/research*.ts", "../lib/openalex.ts", "../tests/**/*.ts"]
+  "include": ["**/*.ts", "../lib/resume-types.ts", "../lib/research*.ts", "../lib/openalex.ts", "../lib/behance-covers.ts", "../lib/rss-service.ts", "../tests/**/*.ts"]
 }

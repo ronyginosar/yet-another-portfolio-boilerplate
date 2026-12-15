@@ -1,7 +1,17 @@
 import { promises as fileSystem } from 'fs';
 import path from 'path';
+import {
+  EMPTY_BEHANCE_COVER_INDEX,
+  getBehanceProjectId,
+  getMainTitle,
+  normalizeTitle,
+  type BehanceCoverIndex,
+} from './behance-covers';
+import { createLogger } from './logger';
 import { normalizeDoi, toShortOpenAlexId } from './openalex';
 import type { OpenAlexWork, ResearchFile, ResearchFileEntry, ResearchItem } from './research-types';
+
+const logger = createLogger('research');
 
 /**
  * Location of the research file, relative to the project root. Hand-edited;
@@ -48,16 +58,73 @@ export const findMatchingWork = (entry: ResearchFileEntry, works: OpenAlexWork[]
 /** True when the entry is tied to OpenAlex (as opposed to a manual paper). */
 export const isLinkedToOpenAlex = (entry: ResearchFileEntry): boolean => Boolean(entry.openalexId || entry.doi);
 
+export type { BehanceCoverIndex };
+
+/** The image an entry shows and where it came from. */
+export type ResolvedResearchImage = Pick<ResearchItem, 'image' | 'imageSource' | 'behanceProjectUrl'>;
+
+/**
+ * The image an entry shows, in this order:
+ * 1. its local `image`;
+ * 2. the cover of the Behance project named in `behanceProjectUrl` (if it's in the feed);
+ * 3. the cover of the one Behance project whose title matches `title` (case,
+ *    punctuation and whitespace ignored), or failing that, whose main title
+ *    (the part before ":" or " - ") matches `title`'s main title;
+ *    unless `behanceTitleMatch` is false.
+ * Returns undefined when there's none.
+ */
+export const resolveResearchImage = (
+  entry: ResearchFileEntry,
+  title: string | undefined,
+  behanceCovers: BehanceCoverIndex
+): ResolvedResearchImage | undefined => {
+  if (entry.image) return { image: entry.image, imageSource: 'local' };
+
+  const projectId = entry.behanceProjectUrl ? getBehanceProjectId(entry.behanceProjectUrl) : undefined;
+  const linkedCover = projectId ? behanceCovers.byProjectId.get(projectId) : undefined;
+  if (linkedCover) {
+    return { image: linkedCover.originalImageUrl, imageSource: 'behance', behanceProjectUrl: linkedCover.projectUrl };
+  }
+
+  if (entry.behanceTitleMatch === false || !title) return undefined;
+  const titleMatchCover =
+    behanceCovers.byNormalizedTitle.get(normalizeTitle(title)) ??
+    behanceCovers.byNormalizedMainTitle.get(normalizeTitle(getMainTitle(title)));
+  return titleMatchCover
+    ? {
+        image: titleMatchCover.originalImageUrl,
+        imageSource: 'behance-title',
+        behanceProjectUrl: titleMatchCover.projectUrl,
+      }
+    : undefined;
+};
+
+/** In local dev, logs where each item's image came from, so a wrong title match is easy to spot. */
+const logImageSourceInDevelopment = (entryId: string, resolvedImage: ResolvedResearchImage): void => {
+  if (process.env.NODE_ENV !== 'development') return;
+  logger.info(
+    { entryId, imageSource: resolvedImage.imageSource, behanceProjectUrl: resolvedImage.behanceProjectUrl },
+    'Research image source'
+  );
+};
+
 /**
  * Builds one item from a file entry and its OpenAlex work (if any).
  * Returns undefined when the entry shouldn't be shown.
  */
-const toResearchItem = (entry: ResearchFileEntry, work: OpenAlexWork | undefined): ResearchItem | undefined => {
-  if (entry.hidden || !entry.image) return undefined;
+const toResearchItem = (
+  entry: ResearchFileEntry,
+  work: OpenAlexWork | undefined,
+  behanceCovers: BehanceCoverIndex
+): ResearchItem | undefined => {
+  if (entry.hidden) return undefined;
   // A linked entry whose paper OpenAlex no longer lists (or that is switched
   // off) is shown only if the file carries the essentials itself.
   const title = entry.title ?? work?.title;
   if (!title) return undefined;
+  const resolvedImage = resolveResearchImage(entry, title, behanceCovers);
+  if (!resolvedImage) return undefined;
+  logImageSourceInDevelopment(entry.id, resolvedImage);
 
   const doi = entry.doi ? normalizeDoi(entry.doi) : work?.doi;
   return {
@@ -68,7 +135,8 @@ const toResearchItem = (entry: ResearchFileEntry, work: OpenAlexWork | undefined
     venue: entry.venue ?? work?.venue,
     abstract: entry.abstract ?? work?.abstract,
     citation: entry.citation,
-    image: entry.image,
+    status: entry.status ?? 'published',
+    ...resolvedImage,
     pdf: entry.pdf,
     doiUrl: doi ? `https://doi.org/${doi}` : undefined,
     links: entry.links ?? [],
@@ -91,13 +159,19 @@ const compareResearchItems = (
  * Merges OpenAlex works with `content/research.json` into the items to show.
  *
  * Only file entries become items: an OpenAlex work with no entry (or one without
- * an `image`) stays off the site until you add it, so a paper OpenAlex wrongly
+ * an image) stays off the site until you add it, so a paper OpenAlex wrongly
  * attributes to you never appears unreviewed. `npm run research:check` lists them.
+ * Every status ("published", "under-review", "wip") is included; the page
+ * decides how to group them.
  */
-export const mergeResearch = (works: OpenAlexWork[], researchFile: ResearchFile): ResearchItem[] =>
+export const mergeResearch = (
+  works: OpenAlexWork[],
+  researchFile: ResearchFile,
+  behanceCovers: BehanceCoverIndex = EMPTY_BEHANCE_COVER_INDEX
+): ResearchItem[] =>
   researchFile.entries
     .map((entry): [ResearchItem | undefined, number | undefined] => [
-      toResearchItem(entry, findMatchingWork(entry, works)),
+      toResearchItem(entry, findMatchingWork(entry, works), behanceCovers),
       entry.order,
     ])
     .filter((pair): pair is [ResearchItem, number | undefined] => pair[0] !== undefined)

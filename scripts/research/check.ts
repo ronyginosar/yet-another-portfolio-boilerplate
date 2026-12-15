@@ -17,17 +17,21 @@
  *   --report-file <file>  Also write the report as Markdown (used by the GitHub Action).
  *
  * Needs OPENALEX_AUTHOR_ID (from .env.local, or the Action's repository variable).
+ * With BEHANCE_USERNAME set it also checks that `behanceProjectUrl` entries have a cover.
  * When run in GitHub Actions it sets the step outputs `openalex_changed` and
  * `needs_attention` (true/false). Exits 1 only when OpenAlex can't be reached.
  */
 import { appendFileSync, existsSync, promises as fileSystem } from 'fs';
 import path from 'path';
 import { parseArgs } from 'util';
+import { buildBehanceCoverIndex, type BehanceCoverIndex } from '../../lib/behance-covers';
 import { getOpenAlexWorks } from '../../lib/openalex';
+import { getBahanceWorks } from '../../lib/rss-service';
 import { readResearchFile } from '../../lib/research';
 import type { OpenAlexWork } from '../../lib/research-types';
 import { fetchScholarTitles } from './google-scholar';
 import {
+  describeBehanceTitleMatches,
   findOpenAlexChanges,
   findResearchFileProblems,
   findTitlesMissingElsewhere,
@@ -76,6 +80,20 @@ const describeChanges = (changes: OpenAlexChanges): string[] => [
   ]),
 ];
 
+/**
+ * Covers from the Behance feed, or undefined when BEHANCE_USERNAME is unset or
+ * the feed can't be read (then Behance images aren't checked).
+ */
+const readBehanceCovers = async (): Promise<BehanceCoverIndex | undefined> => {
+  if (!process.env.BEHANCE_USERNAME) return undefined;
+  try {
+    return buildBehanceCoverIndex(await getBahanceWorks());
+  } catch (error) {
+    console.warn(`Couldn't read the Behance feed, so Behance images aren't checked: ${(error as Error).message}`);
+    return undefined;
+  }
+};
+
 /** Sets a GitHub Actions step output, when running there. */
 const setStepOutput = (outputName: string, value: string): void => {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputName}=${value}\n`);
@@ -93,10 +111,11 @@ const main = async (): Promise<void> => {
   const authorId = process.env.OPENALEX_AUTHOR_ID ?? '';
   if (!authorId) console.warn('OPENALEX_AUTHOR_ID is not set: only content/research.json is checked.');
 
-  const [currentWorks, snapshot, researchFile] = await Promise.all([
+  const [currentWorks, snapshot, researchFile, behanceCovers] = await Promise.all([
     getOpenAlexWorks(),
     readSnapshot(),
     readResearchFile(),
+    readBehanceCovers(),
   ]);
 
   const reportLines: string[] = [];
@@ -117,9 +136,21 @@ const main = async (): Promise<void> => {
 
   // 2. The research file.
   const publicFileExists = (publicPath: string): boolean => existsSync(path.join(PUBLIC_DIRECTORY, publicPath));
-  const fileProblems = findResearchFileProblems(researchFile, currentWorks, authorId !== '', publicFileExists);
+  const fileProblems = findResearchFileProblems(researchFile, {
+    currentWorks,
+    openAlexEnabled: authorId !== '',
+    behanceCovers,
+    publicFileExists,
+  });
   reportLines.push('', '## content/research.json');
   reportLines.push(...(fileProblems.length > 0 ? fileProblems.map((problem) => `- ${problem}`) : ['All good.']));
+  if (behanceCovers) {
+    const titleMatchNotes = describeBehanceTitleMatches(researchFile, currentWorks, behanceCovers);
+    if (titleMatchNotes.length > 0) {
+      reportLines.push('', 'Images matched by title (check they are the right projects):');
+      reportLines.push(...titleMatchNotes.map((note) => `- ${note}`));
+    }
+  }
 
   // 3. Google Scholar, on request.
   if (options.scholar) {
