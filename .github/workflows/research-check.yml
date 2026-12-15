@@ -80,8 +80,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           {
-            echo "OpenAlex changed since the last merged snapshot. Check each change; add new papers to"
-            echo "\`content/research.json\` (with an image, optional PDF) on this branch, then merge."
+            echo "OpenAlex changed since the last merged snapshot. Check each change. New papers stay off the"
+            echo "site until \`content/research.json\` has an entry for them with an image: follow each paper's"
+            echo "checklist below, commit the entry (and image) to this branch, then merge."
             echo
             cat "$RUNNER_TEMP/research-report.md"
           } > "$RUNNER_TEMP/pr-body.md"
