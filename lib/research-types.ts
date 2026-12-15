@@ -62,7 +62,9 @@ export interface ResearchFileEntry {
   status?: ResearchStatus;
   /**
    * Image path under public/, e.g. "/images/research/parametric-habitat.jpg".
-   * An entry needs an image (this, `behanceProjectUrl` or a Behance title match) to be shown.
+   * Optional: an entry without any image (this, `behanceProjectUrl` or a
+   * Behance title match) is still shown, and the page decides how to draw it.
+   * Only `hidden: true` keeps an entry off the site.
    */
   image?: string;
   /**
@@ -116,14 +118,15 @@ export interface ResearchItem {
   status: ResearchStatus;
   /**
    * Image to show: a path under public/, or a Behance cover address (https://…).
-   * Always set: entries without one are not shown.
+   * Undefined when the entry has no image; the page decides how to draw it.
    */
-  image: string;
+  image?: string;
   /**
    * Where `image` comes from: "local" (`image`), "behance" (`behanceProjectUrl`)
    * or "behance-title" (a Behance project with the same title or main title).
+   * Undefined when there's no image.
    */
-  imageSource: 'local' | 'behance' | 'behance-title';
+  imageSource?: 'local' | 'behance' | 'behance-title';
   /** The Behance project the image came from, when it came from Behance. */
   behanceProjectUrl?: string;
   /** Downloadable PDF path under public/, if any. */

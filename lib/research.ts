@@ -122,9 +122,9 @@ const toResearchItem = (
   // off) is shown only if the file carries the essentials itself.
   const title = entry.title ?? work?.title;
   if (!title) return undefined;
+  // No image is fine: the item is still shown, and the page decides how to draw it.
   const resolvedImage = resolveResearchImage(entry, title, behanceCovers);
-  if (!resolvedImage) return undefined;
-  logImageSourceInDevelopment(entry.id, resolvedImage);
+  if (resolvedImage) logImageSourceInDevelopment(entry.id, resolvedImage);
 
   const doi = entry.doi ? normalizeDoi(entry.doi) : work?.doi;
   return {
@@ -136,7 +136,7 @@ const toResearchItem = (
     abstract: entry.abstract ?? work?.abstract,
     citation: entry.citation,
     status: entry.status ?? 'published',
-    ...resolvedImage,
+    ...(resolvedImage ?? {}),
     pdf: entry.pdf,
     doiUrl: doi ? `https://doi.org/${doi}` : undefined,
     links: entry.links ?? [],
@@ -158,9 +158,10 @@ const compareResearchItems = (
 /**
  * Merges OpenAlex works with `content/research.json` into the items to show.
  *
- * Only file entries become items: an OpenAlex work with no entry (or one without
- * an image) stays off the site until you add it, so a paper OpenAlex wrongly
- * attributes to you never appears unreviewed. `npm run research:check` lists them.
+ * Only file entries become items: an OpenAlex work with no entry stays off the
+ * site until you add one, so a paper OpenAlex wrongly attributes to you never
+ * appears unreviewed. Entries are shown with or without an image; only
+ * `hidden: true` (or a missing title) keeps one off. `npm run research:check` lists them.
  * Every status ("published", "under-review", "wip") is included; the page
  * decides how to group them.
  */

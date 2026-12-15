@@ -118,7 +118,7 @@ export interface DataProps {
   resume: ResumeData | null;
   /**
    * Papers from OpenAlex merged with `content/research.json`. Only entries in
-   * that file with an `image` are included (see lib/research.ts).
+   * that file are included, with or without an image (see lib/research.ts).
    */
   research: ResearchData;
 }
