@@ -3,9 +3,20 @@
  * since the last snapshot, and what `content/research.json` is missing.
  * No I/O here, so it can be unit-tested (tests/research.test.ts).
  */
-import { getBehanceProjectId, normalizeTitle, type BehanceCoverIndex } from '../../lib/behance-covers';
+import {
+  EMPTY_BEHANCE_COVER_INDEX,
+  getBehanceProjectId,
+  getMainTitle,
+  normalizeTitle,
+  type BehanceCoverIndex,
+} from '../../lib/behance-covers';
 import { findMatchingWork, findUnlistedWorks, isLinkedToOpenAlex, resolveResearchImage } from '../../lib/research';
-import { RESEARCH_STATUSES, type OpenAlexWork, type ResearchFile } from '../../lib/research-types';
+import {
+  RESEARCH_STATUSES,
+  type OpenAlexWork,
+  type ResearchFile,
+  type ResearchFileEntry,
+} from '../../lib/research-types';
 
 /** The last acknowledged OpenAlex state, committed as content/research-openalex.json. */
 export interface OpenAlexSnapshot {
@@ -190,4 +201,101 @@ export const findTitlesMissingElsewhere = (
       .filter(Boolean)
   );
   return scholarTitles.filter((scholarTitle) => !knownTitles.has(normalizeTitle(scholarTitle)));
+};
+
+/** Longest abstract excerpt shown in a new paper's checklist. */
+const MAX_ABSTRACT_EXCERPT_LENGTH = 300;
+
+/** Most title words kept in a suggested entry id, so long titles give short ids. */
+const MAX_ENTRY_ID_WORDS = 4;
+
+/**
+ * A readable entry id for a new paper: the first words of its main title in
+ * lowercase, joined by dashes, plus the year, e.g. "inbetween-2022".
+ */
+export const suggestEntryId = (work: OpenAlexWork): string => {
+  const titleSlug = getMainTitle(work.title)
+    .toLowerCase()
+    .replace(new RegExp('[^\\p{L}\\p{N}]+', 'gu'), '-')
+    .replace(/^-+|-+$/g, '')
+    .split('-')
+    .slice(0, MAX_ENTRY_ID_WORDS)
+    .join('-');
+  return [titleSlug || work.openalexId.toLowerCase(), work.year].filter(Boolean).join('-');
+};
+
+/** The "verify the data" step: every field the site takes from OpenAlex, with what's missing called out. */
+const describeWorkFields = (work: OpenAlexWork): string[] => {
+  const abstractText = work.abstract
+    ? work.abstract.length > MAX_ABSTRACT_EXCERPT_LENGTH
+      ? `${work.abstract.slice(0, MAX_ABSTRACT_EXCERPT_LENGTH)}…`
+      : work.abstract
+    : '**missing**: add an "abstract" to its entry if the site should show one';
+  return [
+    `  - Title: ${work.title}`,
+    `  - Authors: ${work.authors.length > 0 ? work.authors.join(', ') : '**missing**'}`,
+    `  - Year: ${work.year ?? '**missing**'} · Venue: ${work.venue ?? '**missing**'} · Type: ${work.type ?? 'unknown'}`,
+    `  - DOI: ${work.doi ? `[${work.doi}](https://doi.org/${work.doi})` : 'none'}`,
+    `  - Abstract: ${abstractText}`,
+  ];
+};
+
+/**
+ * A checklist for a paper that's new on OpenAlex, for the weekly PR (and so its
+ * email): 1. verify the data, 2. add an image, 3. a reminder that it stays off
+ * the site until it has an entry with an image, with an entry ready to paste.
+ * `behanceCovers` is undefined when Behance is off or couldn't be read.
+ */
+export const describeNewPaperChecklist = (
+  work: OpenAlexWork,
+  researchFile: ResearchFile,
+  behanceCovers: BehanceCoverIndex | undefined
+): string[] => {
+  const existingEntry = researchFile.entries.find((entry) => findMatchingWork(entry, [work]) !== undefined);
+  const draftEntry: ResearchFileEntry = existingEntry ?? { id: suggestEntryId(work), openalexId: work.openalexId };
+  const resolvedImage = resolveResearchImage(
+    draftEntry,
+    draftEntry.title ?? work.title,
+    behanceCovers ?? EMPTY_BEHANCE_COVER_INDEX
+  );
+
+  const imageStep =
+    resolvedImage?.imageSource === 'behance-title'
+      ? `- [ ] **2. Image**: the Behance project ${resolvedImage.behanceProjectUrl} has a matching title, so its cover ` +
+        'will be used. Check it\'s the right one; otherwise set "image" or "behanceProjectUrl" (or "behanceTitleMatch": false).'
+      : resolvedImage
+        ? `- [x] **2. Image**: set (${resolvedImage.image}).`
+        : '- [ ] **2. Add an image**: put a file in `public/research/` and set `"image"` to its path, ' +
+          'or set `"behanceProjectUrl"` to a Behance project. Optional: a `"pdf"` the same way.';
+
+  const visibilityStep = existingEntry?.hidden
+    ? `- [x] **3. Not shown**: entry "${existingEntry.id}" has "hidden": true.`
+    : existingEntry && resolvedImage
+      ? `- [x] **3. On the site**: entry "${existingEntry.id}" links it and has an image.`
+      : existingEntry
+        ? `- [ ] **3. Hidden until it has an image**: entry "${existingEntry.id}" links it, but it stays off the site until step 2 is done.`
+        : '- [ ] **3. Hidden until it has an entry with an image**: it stays off the site until `content/research.json` ' +
+          'has an entry for it. Paste this into "entries", fill in the image, then merge this PR ' +
+          '(or add `"hidden": true` to keep it off the site):';
+
+  const entryToPaste: ResearchFileEntry = {
+    id: draftEntry.id,
+    openalexId: work.openalexId,
+    status: 'published',
+    ...(resolvedImage ? {} : { image: `/research/${draftEntry.id}.jpg` }),
+  };
+
+  return [
+    `### ➕ New paper: ${work.title}`,
+    `[${work.openalexId} on OpenAlex](https://openalex.org/${work.openalexId}). Not yours? Add an entry with ` +
+      '`"hidden": true`, and tell OpenAlex (its "Fix this" link) if it\'s wrongly attributed.',
+    '',
+    '- [ ] **1. Verify the data** the site will show. Fix it on OpenAlex, or override a field ' +
+      '("title", "authors", "year", "venue", "abstract") in the entry:',
+    ...describeWorkFields(work),
+    imageStep,
+    visibilityStep,
+    ...(existingEntry ? [] : ['', '```json', JSON.stringify(entryToPaste, null, 2) + ',', '```']),
+    '',
+  ];
 };

@@ -38,6 +38,7 @@ import type { OpenAlexWork, ResearchFile } from '../../lib/research-types';
 import { fetchScholarTitles } from './google-scholar';
 import {
   describeBehanceTitleMatches,
+  describeNewPaperChecklist,
   findOpenAlexChanges,
   findResearchFileProblems,
   findTitlesMissingElsewhere,
@@ -70,13 +71,15 @@ const writeSnapshot = async (authorId: string, works: OpenAlexWork[]): Promise<v
   await fileSystem.writeFile(SNAPSHOT_FILE_PATH, JSON.stringify(snapshot, null, 2) + '\n');
 };
 
-/** Markdown lines describing the OpenAlex changes. */
-const describeChanges = (changes: OpenAlexChanges): string[] => [
-  ...changes.addedWorks.map(
-    (work) =>
-      `- ➕ New: **${work.title}** (${work.year ?? 'no year'}${work.venue ? `, ${work.venue}` : ''}) ` +
-      `[${work.openalexId}](https://openalex.org/${work.openalexId}). Is it yours? Add it to content/research.json with an image.`
-  ),
+/**
+ * Markdown lines describing the OpenAlex changes: removed and changed works as
+ * a list, then a checklist per new paper (verify, add an image, it's hidden until then).
+ */
+const describeChanges = (
+  changes: OpenAlexChanges,
+  researchFile: ResearchFile,
+  behanceCovers: BehanceCoverIndex | undefined
+): string[] => [
   ...changes.removedWorks.map(
     (work) => `- ➖ No longer listed: **${work.title}** (${work.openalexId}). If it's on the site, check its entry.`
   ),
@@ -84,6 +87,7 @@ const describeChanges = (changes: OpenAlexChanges): string[] => [
     `- ✏️ Changed: **${work.title}** (${work.openalexId})`,
     ...fieldChanges.map((fieldChange) => `  - ${fieldChange.field}: ${fieldChange.before} → ${fieldChange.after}`),
   ]),
+  ...changes.addedWorks.flatMap((work) => ['', ...describeNewPaperChecklist(work, researchFile, behanceCovers)]),
 ];
 
 /**
@@ -137,7 +141,7 @@ const main = async (): Promise<void> => {
   if (!authorId) reportLines.push('OpenAlex is switched off (no OPENALEX_AUTHOR_ID).');
   else if (!snapshot) reportLines.push(`First run: ${currentWorks.length} works recorded.`);
   if (openAlexChanged) {
-    reportLines.push(...describeChanges(changes));
+    reportLines.push(...describeChanges(changes, researchFile, behanceCovers));
     needsAttention = true;
   } else if (authorId) {
     reportLines.push(`No changes (${currentWorks.length} works).`);
