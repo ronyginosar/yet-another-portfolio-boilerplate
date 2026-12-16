@@ -136,6 +136,7 @@ const findSectionChanges = (
         description: `${label} · add "${entryTitle(importedEntry, keyFields)}"`,
         apply: (resume) => {
           // Keep LinkedIn's order: insert at the same position it has there.
+          // (Work entries are re-sorted by date when the file is written; see sync.ts.)
           const section = sectionOf(resume);
           section.splice(Math.min(importedIndex, section.length), 0, importedEntry);
         },
