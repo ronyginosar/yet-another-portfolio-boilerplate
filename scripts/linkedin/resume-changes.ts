@@ -48,7 +48,7 @@ const SECTION_RULES: Record<ResumeListSection, SectionRules> = {
   languages: { label: 'Language', keyFields: ['language'], comparedFields: ['fluency'] },
   projects: { label: 'Project', keyFields: ['name'], comparedFields: ['description', 'url', 'startDate', 'endDate'] },
   certificates: { label: 'Certificate', keyFields: ['name'], comparedFields: ['issuer', 'date', 'url'] },
-  awards: { label: 'Award', keyFields: ['title'], comparedFields: ['date', 'summary'] },
+  awards: { label: 'Award', keyFields: ['title'], comparedFields: ['awarder', 'date', 'summary'] },
   volunteer: { label: 'Volunteering', keyFields: ['organization', 'position'], comparedFields: ['startDate', 'endDate', 'summary'] },
   publications: { label: 'Publication', keyFields: ['name'], comparedFields: ['publisher', 'releaseDate', 'summary'] },
 };

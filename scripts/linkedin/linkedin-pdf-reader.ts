@@ -26,6 +26,11 @@ const SIDEBAR_MAX_X = 200;
 const SAME_LINE_TOLERANCE = 2;
 /** A line closer than this under the date line is the job's location. */
 const LOCATION_MAX_GAP = 17;
+/**
+ * In sidebar lists, a line closer than this under the previous one continues
+ * the same item (a wrapped title, ~12.5pt apart); separate items are ~18pt apart.
+ */
+const SIDEBAR_WRAP_MAX_GAP = 15;
 /** Font-size thresholds (points) for the main column's line types. */
 const FONT_SIZE = {
   name: 20, // "Rony Ginosar" (26pt)
@@ -110,6 +115,23 @@ export const joinWrappedLines = (lineTexts: string[]): string =>
     if (!joinedText) return lineText;
     return /[.:!?]$/.test(joinedText) ? `${joinedText}\n${lineText}` : `${joinedText} ${lineText}`;
   }, '');
+
+/**
+ * Joins a sidebar list's wrapped lines into one text per item, e.g.
+ * "Efi Rywkind 2025 Research Fellows" + "Grant" → one award title.
+ */
+export const joinSidebarItems = (itemLines: Pick<PdfLine, 'pageNumber' | 'y' | 'text'>[]): string[] => {
+  const itemTexts: string[] = [];
+  let previousLine: Pick<PdfLine, 'pageNumber' | 'y'> | undefined;
+  for (const line of itemLines) {
+    const continuesPreviousItem =
+      previousLine && previousLine.pageNumber === line.pageNumber && previousLine.y - line.y < SIDEBAR_WRAP_MAX_GAP;
+    if (continuesPreviousItem) itemTexts[itemTexts.length - 1] += ` ${line.text}`;
+    else itemTexts.push(line.text);
+    previousLine = line;
+  }
+  return itemTexts;
+};
 
 /** Groups lines under the heading that precedes them ("Contact", "Experience", …). */
 const groupBySection = (lines: PdfLine[], isHeading: (line: PdfLine) => boolean): Map<string, PdfLine[]> => {
@@ -244,6 +266,8 @@ const parseEducation = (educationLines: PdfLine[]): ResumeEducationEntry[] => {
  *
  * Sidebar lists that only give names (Certifications, Honors-Awards,
  * Publications) are returned as names; details stay whatever you enter by hand.
+ * The sidebar may show only some of a profile's entries (e.g. 4 of 5 awards),
+ * so these sections only ever add entries, never remove them.
  * Sections this parser doesn't know are reported as warnings.
  *
  * @param pdfPath - Path to the downloaded `Profile.pdf`.
@@ -262,7 +286,7 @@ export const readLinkedInPdf = async (pdfPath: string): Promise<{ resume: Import
     (line) => line.fontSize >= FONT_SIZE.sectionHeading && line.fontSize < FONT_SIZE.name
   );
 
-  const sidebarNames = (sectionName: string) => (sidebarSections.get(sectionName) ?? []).map((line) => line.text);
+  const sidebarNames = (sectionName: string) => joinSidebarItems(sidebarSections.get(sectionName) ?? []);
   const [nameLine, headlineLine, locationLine] = mainSections.get('Header') ?? [];
   const [city, ...regionParts] = (locationLine?.text ?? '').split(', ');
 
