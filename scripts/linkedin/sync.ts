@@ -18,12 +18,16 @@
  *                  contains personal data — keep it local).
  *
  * Without a terminal to ask in (e.g. in CI) it behaves like --report.
+ * Whenever it writes the file, Experience (`work`) is sorted: current roles first,
+ * then by end date, newest first (lib/resume-order.ts). A run with no differences
+ * still fixes the order if a hand edit broke it.
  * After accepting, review `git diff`, then commit; Vercel redeploys.
  */
 import { promises as fileSystem } from 'fs';
 import path from 'path';
 import { createInterface } from 'readline/promises';
 import { parseArgs } from 'util';
+import { sortWorkByRecency } from '../../lib/resume-order';
 import type { ResumeData, ResumeMeta } from '../../lib/resume-types';
 import { authorizeWithLinkedIn, fetchLinkedInSnapshot } from './linkedin-api-client';
 import { LinkedInRecordsByDomain, RESUME_DOMAINS } from './linkedin-domains';
@@ -83,9 +87,18 @@ const readCurrentResume = async (resumePath: string): Promise<ResumeData | null>
   }
 };
 
+/** Returns the resume with its work entries in resume order (current first, then newest end date). */
+const withSortedWork = (resume: ResumeData): ResumeData =>
+  resume.work ? { ...resume, work: sortWorkByRecency(resume.work) } : resume;
+
+/** Whether the resume's work entries are already in resume order. */
+const isWorkSorted = (resume: ResumeData): boolean =>
+  JSON.stringify(resume.work) === JSON.stringify(withSortedWork(resume).work);
+
+/** Writes the resume file, with work entries sorted (so LinkedIn's insert position never matters). */
 const writeResume = async (resumePath: string, resume: ResumeData): Promise<void> => {
   await fileSystem.mkdir(path.dirname(resumePath), { recursive: true });
-  await fileSystem.writeFile(resumePath, `${JSON.stringify(resume, null, 2)}\n`);
+  await fileSystem.writeFile(resumePath, `${JSON.stringify(withSortedWork(resume), null, 2)}\n`);
 };
 
 /**
@@ -150,6 +163,11 @@ const main = async (): Promise<void> => {
   const changes = findResumeChanges(currentResume, importedResume, COMPLETE_SECTIONS_BY_SOURCE[source]);
   if (changes.length === 0) {
     console.log(`No differences: ${resumePath} already matches LinkedIn.`);
+    if (!options.report && !isWorkSorted(currentResume)) {
+      // Only the order changes, so the import stamp (meta) stays as it was.
+      await writeResume(resumePath, currentResume);
+      console.log('Re-sorted Experience: current roles first, then by end date, newest first.');
+    }
     return;
   }
 

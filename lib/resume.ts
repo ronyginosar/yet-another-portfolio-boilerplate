@@ -1,6 +1,7 @@
 import { promises as fileSystem } from 'fs';
 import path from 'path';
 import { createLogger } from './logger';
+import { sortWorkByRecency } from './resume-order';
 import type { ResumeData } from './resume-types';
 
 const logger = createLogger('resume');
@@ -16,11 +17,14 @@ export const RESUME_FILE_PATH = path.join(process.cwd(), 'content', 'resume.json
  *
  * Server-side only (uses the file system). Returns `null` when the file
  * doesn't exist yet or can't be parsed, so the site still renders without it.
+ * Work entries come back in resume order (lib/resume-order.ts), whatever
+ * their order in the file, so a hand edit can't break the order on the page.
  */
 export const getResume = async (): Promise<ResumeData | null> => {
   try {
     const fileContents = await fileSystem.readFile(RESUME_FILE_PATH, 'utf8');
-    return JSON.parse(fileContents) as ResumeData;
+    const resume = JSON.parse(fileContents) as ResumeData;
+    return resume.work ? { ...resume, work: sortWorkByRecency(resume.work) } : resume;
   } catch (error) {
     const isMissingFile = (error as NodeJS.ErrnoException).code === 'ENOENT';
     if (!isMissingFile) {
