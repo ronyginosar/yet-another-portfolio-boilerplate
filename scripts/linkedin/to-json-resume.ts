@@ -130,6 +130,7 @@ export const toJsonResume = (recordsByDomain: LinkedInRecordsByDomain, meta: Res
     awards: (recordsByDomain.HONORS ?? []).map((record) =>
       withoutEmptyFields({
         title: readField(record, 'Title'),
+        awarder: readField(record, 'Issuer', 'Issued By'),
         date: normalizeLinkedInDate(readField(record, 'Issued On', 'Date')),
         summary: readField(record, 'Description'),
       })

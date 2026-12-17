@@ -78,6 +78,8 @@ export interface ResumeCertificate {
 export interface ResumeAward {
   title?: string;
   date?: string;
+  /** Who gave the award (LinkedIn's "Issued by"). */
+  awarder?: string;
   summary?: string;
 }
 
